@@ -553,7 +553,7 @@ void Grammar2D::addRule(const std::wstring &lhs, const std::wstring &rhs, int so
         // score stays integer; weight may be fractional (e.g. 0.01) so
         // rare events need not inflate every other weight around them
         std::swscanf(lhs.substr(10).c_str(), L"%d %lf", &reward, &weight);
-        if (!(weight > 0)) weight = 1.0;
+        if (!(weight > 0)) return;   // switched off: it never fires
     }
     rule.reward = reward;
     rule.weight = weight;

@@ -194,6 +194,13 @@ with tempfile.TemporaryDirectory() as d:
     check("trace-records-params", "# param MODE=off" in t_prov)
     check("trace-records-includes", "frag-off.cfg" in t_prov)
 
+with tempfile.TemporaryDirectory() as d:
+    # A zero weight switches a rule off -- also when no other rule applies,
+    # which a merely tiny weight does not.
+    off = write(d, "off.cfg", "#threads 1\n#parameter W 0\n^\n^xcc\n==xTy20   0 {W}\n@@@\n")
+    check("zero-weight-never-fires", "apply\t" not in run(off)[3])
+    check("zero-weight-can-be-overridden", "apply\t" in run(off, "--param", "W=1")[3])
+
 print("----")
 if fails:
     print(f"params: {len(fails)} failed: {', '.join(fails)}")

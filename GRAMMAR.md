@@ -373,7 +373,7 @@ The labels `=`, `S`, `1`–`7` correspond directly to the character positions in
 | `6` | Extra context match — the character that `&` cells in the body's LHS region must equal, and that `!` and `%` cells are tested against. | (none) |
 | `7` | Extra context replacement — character written at `&` cells in the body's RHS region. | space (no-op) |
 | (space) | Separator between the field block and score/weight. | — |
-| `<score> <weight>` | Whitespace-separated: an integer score and a weight. The weight may be a decimal (e.g. `0.01`) so rare events need not inflate every other weight; scores are always integers. Non-positive weight is clamped to 1. | `0` `1` |
+| `<score> <weight>` | Whitespace-separated: an integer score and a weight. The weight may be a decimal (e.g. `0.01`) so rare events need not inflate every other weight; scores are always integers. A weight of 0 or less switches the rule off, which is how a `#parameter` turns a mechanism off. | `0` `1` |
 
 The score/weight tail is read from a **fixed offset**: character 10 of the header line, i.e. immediately after the full nine-character field block `=S1234567` plus one separator space. A header that omits trailing fields and then appends a tail (`==ATB 5 2`) misparses silently — pad the field block out to full width first.
 
