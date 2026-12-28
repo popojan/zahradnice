@@ -118,9 +118,9 @@ clean:
 TESTS := $(shell find tests -name '*.input' 2>/dev/null | sort)
 
 .PHONY: test test-dumps test-idle test-menu test-lint test-params test-trace \
-        test-control test-stream test-matcher update-tests
+        test-control test-stream test-matcher test-clocks update-tests
 
-test: test-dumps test-idle test-menu test-lint test-params test-trace test-control test-stream test-matcher
+test: test-dumps test-idle test-menu test-lint test-params test-trace test-control test-stream test-matcher test-clocks
 
 # The incremental matcher against the full scan, step by step.
 test-matcher: zahradnice-headless
@@ -165,6 +165,10 @@ test-idle: zahradnice
 # tests/menu_memory.py. Drives the real binary; ~25s, mostly waiting.
 test-menu: zahradnice
 	@python3 tests/menu_memory.py ./zahradnice
+
+# A fast interval clock must not starve a slow one.
+test-clocks: zahradnice
+	@python3 tests/clocks.py ./zahradnice
 
 test-dumps: zahradnice-headless
 	@pass=0; fail=0; tmp=$$(mktemp); trap 'rm -f $$tmp' EXIT; \

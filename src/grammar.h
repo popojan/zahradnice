@@ -397,7 +397,7 @@ private:
         size_t live = 0;                           // cells with count > 0
         uint32_t updates = 0;                      // since the tree was last rebuilt
     };
-    bool incremental = false;
+    bool incremental = true;
     bool active_valid = false;
     std::unordered_map<wchar_t, Active> active;
     std::vector<int> dirty;                        // cells written since the last repair

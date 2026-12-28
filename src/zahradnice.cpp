@@ -194,6 +194,35 @@ static int idle_timeout_ms(const Grammar2D &cfg,
     return static_cast<int>(soonest) + 1;
 }
 
+// The interval clock to serve now, or 0: of those due, the one due earliest
+// (the slower one on a tie). A clock that is always due must not shadow the
+// others, so its ticks queue behind theirs instead of being asked first.
+// Late ticks are caught up, but only over CATCH_UP_MS -- a pause or a stall
+// must not release a burst; a clock slower than that gets one tick, as ever.
+static const int CATCH_UP_MS = 50;
+static wchar_t next_interval_clock(const Grammar2D &cfg,
+                                   std::unordered_map<wchar_t, int> &elapsed_counts,
+                                   double since_ms) {
+    wchar_t best = 0;
+    double best_due = 0.0;
+    int best_interval = 0;
+    for (const auto &[timing_char, interval] : cfg.timing_chars) {
+        if (interval <= 0) continue;
+        int &fired = elapsed_counts[timing_char];
+        int elapsed = static_cast<int>(since_ms / interval);
+        if (elapsed <= fired) continue;
+        fired = std::max(fired, elapsed - std::max(1, CATCH_UP_MS / interval));
+        double due = (fired + 1.0) * interval;
+        if (!best || due < best_due || (due == best_due && interval > best_interval)) {
+            best = timing_char;
+            best_due = due;
+            best_interval = interval;
+        }
+    }
+    if (best) ++elapsed_counts[best];
+    return best;
+}
+
 // Clear the host-terminal area outside the centred viewport so stale terminal
 // content doesn't bleed through. Called once after initscr() when a smaller
 // --screen is requested.
@@ -669,7 +698,6 @@ int main(int argc, char *argv[]) {
     std::string trace_path, stats_path, replay_path;
     int seed = 0;
     int max_threads = 0;
-    bool fast = false;
     int replay_delay = 0;
     int screen_rows = 0, screen_cols = 0;
     std::vector<uint64_t> snapshot_steps;
@@ -700,8 +728,6 @@ int main(int argc, char *argv[]) {
                 "  program              Program path (default: current directory)\n"
                 "  --seed N             Random seed (default: time-based)\n"
                 "  --max-threads N      Worker threads (default: hardware cores)\n"
-                "  --fast               Incremental rule matching. Same rules, more of them per\n"
-                "                       second -- so more per tick of any other clock\n"
                 "  --trace PATH         Write event trace (forces single-thread)\n"
                 "  --stats PATH         Write per-rule stats summary\n"
                 "  --replay PATH        Replay a recorded trace; ignores other options\n"
@@ -721,7 +747,6 @@ int main(int argc, char *argv[]) {
             return 0;
         } else if (a == "--seed") { if (!needs_value(i)) return 1; seed = std::atoi(argv[++i]); }
         else if (a == "--max-threads") { if (!needs_value(i)) return 1; max_threads = std::atoi(argv[++i]); }
-        else if (a == "--fast") { fast = true; }
         else if (a == "--trace") { if (!needs_value(i)) return 1; trace_path = argv[++i]; }
         else if (a == "--stats") { if (!needs_value(i)) return 1; stats_path = argv[++i]; }
         else if (a == "--param") {
@@ -910,7 +935,6 @@ int main(int argc, char *argv[]) {
     Derivation w;
     CursesDisplay display;
     w.set_display(&display);
-    w.set_incremental(fast);
     w.set_trace_file(trace_fp);
     w.set_stats_file(stats_fp);
     if (!watch_cells.empty()) {
@@ -1169,16 +1193,7 @@ int main(int argc, char *argv[]) {
                 std::chrono::duration<double, std::milli> duration = stop - start;
 
                 // First check interval-based timing (overdue events get priority)
-                for (const auto& [timing_char, interval] : cfg.timing_chars) {
-                    if (interval > 0) {
-                        int elapsed = static_cast<int>(duration.count() / interval);
-                        if (elapsed > elapsed_counts[timing_char]) {
-                            wch = timing_char;
-                            elapsed_counts[timing_char] = elapsed;
-                            break;
-                        }
-                    }
-                }
+                wch = next_interval_clock(cfg, elapsed_counts, duration.count());
 
                 // Only if no interval timing fired, check immediate timing.
                 // A quiet screen disarms it: it would fail again, unchanged.

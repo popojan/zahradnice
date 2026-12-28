@@ -164,7 +164,9 @@ Template content is rendered left-aligned. The most recently applied rule's head
 
 `#timing <char> <interval-ms>` — declares `<char>` as a timing trigger that fires every `<interval-ms>` milliseconds when no user input is pending. Multiple timings are allowed. `<interval-ms>` of `0` means "fire whenever no other event is pending" (immediate timing).
 
-At most one timing fires per main-loop iteration. Overdue interval-based timings are checked first; only if none is overdue does an immediate timing fire. Within each of those two groups the order is **unspecified** (the timing table is a hash map, not declaration-ordered) — do not declare two interval timings that can come due simultaneously and expect a particular one to win.
+At most one timing fires per main-loop iteration. Overdue interval-based timings are checked first; only if none is overdue does an immediate timing fire. Among overdue interval timings the one due earliest fires (the longer interval on a tie), so a fast clock cannot starve a slow one. Ticks missed while the engine was busy are caught up over the last 50 ms; older ones are dropped, so a pause releases no burst. Among several *immediate* timings the order is unspecified.
+
+`0` means as fast as the engine goes, which depends on the machine, the screen and the engine version. If an immediate timing never runs out of work *and* the program cares how much of it happens per tick of another clock, give it an interval instead (`1` is up to 1000 rules a second). An immediate timing that settles between ticks — the usual case — needs nothing.
 
 An immediate timing stops firing once it has applied nothing: whether a rule matches depends only on the screen, so the same trigger against the same screen would fail again. The engine sleeps instead — until a keypress or the next interval timing, either of which can change the screen and re-arms the immediate trigger. A program of nothing but `#timing T 0` that runs out of applicable rules therefore costs no CPU, and resumes the moment a key arrives. Nothing observable changes for a program that always has work.
 

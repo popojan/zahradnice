@@ -65,10 +65,8 @@ message rather than mis-reported as a divergence.
 `--scan` matches by rescanning the whole screen on every step. The default
 matcher keeps the applicable set and repairs it around written cells: same
 candidates in the same order, one draw from the same RNG, hence the same
-trace (`tests/matcher.py`). `--stats` implies `--scan`. On a terminal it is
-the other way round -- scanning is the default and `zahradnice --fast` opts in
--- because `#timing <c> 0` runs as fast as the engine does, and a faster engine
-changes how many of its rules fall between two ticks of an interval clock.
+trace (`tests/matcher.py`). The scan is kept as the reference those tests
+compare against, and `--stats` uses it, to count attempted matches.
 
 `--param NAME=VALUE` (repeatable) overrides a `#parameter` declared by
 the program — the sweep knob that does not need a regenerated file. It

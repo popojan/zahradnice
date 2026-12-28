@@ -122,7 +122,7 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 - `screen_chars` - Flat `wchar_t` array indexed by `r*col + c`, redundantly mirroring the displayed character at every cell. Read in `apply_impl` for every context-match. Introduced to avoid mutex contention on curses reads from worker threads, but is also the architectural reason single-threaded rule matching is fast: every dry-run match becomes an O(1) array index instead of a curses round-trip or `x` map lookup. The cost that dominates is the *match* phase, not the post-match one: `gatherApplicableRules` / `step` are fully serial, and before the rule index below they dry-ran every rule of a family at every anchor on screen — measured at 8018 dry-runs per applied rule for `programs/primes/06-umeo.cfg`.
 - Incremental matching (`step_incremental`, `active_for`): the applicable set per trigger is kept between steps and
   repaired only around written cells; a Fenwick tree over cell weights makes the draw logarithmic. Trace-identical to the
-  scan (`tests/matcher.py`). Default headless; `--fast` on a terminal, where it would shift interval-0 vs interval clocks.
+  scan (`tests/matcher.py`). The scan survives only as `zahradnice-headless --scan` and for `--stats`.
 - Rule matching is indexed, in `Derivation`:
   - `anchors_for(key)` caches which characters a trigger can rewrite (it used to be rebuilt from every rule on every step).
   - Each `Rule` carries a **probe**: the first LHS cell that pins an exact character, as an offset from the anchor.
