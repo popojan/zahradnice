@@ -22,7 +22,7 @@ static const std::vector<g::Cell> leg_cells = {{1, -1}, {1, 1}};
 
 int main() {
     std::cout
-        << "#! animate {parallel}\n"
+        << "#! animate\n"
         << "#help piku-blink: idle bob - SPACE pause - ESC quit\n"
         << "#timing T 600\n"
         << "#control ~ pause\n"

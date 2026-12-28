@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as d:
         with open(prog, 'w') as f:
             f.write(text)
         open(trace, 'w').close()
-        p = subprocess.run([HEADLESS, prog, '--seed', str(seed), '--threads', '1', '--screen', '10,20',
+        p = subprocess.run([HEADLESS, prog, '--seed', str(seed), '--screen', '10,20',
                             '--input', '@-', '--dump-screen', '-.txt', '--trace', trace],
                            input=inp, capture_output=True, text=True, timeout=20)
         return p, applies(trace)

@@ -10,67 +10,6 @@
 #include <cctype>
 #include <iostream>
 
-// Define static mutex for thread-safe screen operations
-std::mutex Derivation::screen_mutex;
-
-// Global thread pool (created once, reused across programs)
-std::unique_ptr<ThreadPool> Derivation::global_thread_pool;
-
-// Static variables for threading stats
-static int g_total_steps = 0;
-static int g_parallel_steps = 0;
-
-// ThreadPool implementation
-ThreadPool::ThreadPool(size_t threads) : stop(false) {
-    for(size_t i = 0; i < threads; ++i) {
-        workers.emplace_back([this] {
-            for(;;) {
-                std::function<void()> task;
-                {
-                    std::unique_lock<std::mutex> lock(this->queue_mutex);
-                    this->condition.wait(lock, [this]{ return this->stop || !this->tasks.empty(); });
-                    if(this->stop && this->tasks.empty())
-                        return;
-                    task = std::move(this->tasks.front());
-                    this->tasks.pop();
-                }
-                task();
-            }
-        });
-    }
-}
-
-template<class F, class... Args>
-auto ThreadPool::enqueue(F&& f, Args&&... args) -> std::future<typename std::result_of<F(Args...)>::type> {
-    using return_type = typename std::result_of<F(Args...)>::type;
-
-    auto task = std::make_shared<std::packaged_task<return_type()>>(
-        std::bind(std::forward<F>(f), std::forward<Args>(args)...)
-    );
-
-    std::future<return_type> res = task->get_future();
-    {
-        std::unique_lock<std::mutex> lock(queue_mutex);
-        if(stop) {
-            // Return invalid future instead of throwing
-            return std::future<return_type>();
-        }
-        tasks.emplace([task](){ (*task)(); });
-    }
-    condition.notify_one();
-    return res;
-}
-
-ThreadPool::~ThreadPool() {
-    {
-        std::unique_lock<std::mutex> lock(queue_mutex);
-        stop = true;
-    }
-    condition.notify_all();
-    for(std::thread &worker: workers)
-        worker.join();
-}
-
 static std::string decompress_gzip_file(const std::string& filename) {
     gzFile file = gzopen(filename.c_str(), "rb");
     if (!file) return "";
@@ -374,9 +313,15 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
                             // #help Help text for status line
                             help_text = args;
                         } else if (keyword == L"threads") {
-                            // #threads N - set thread count (0 = auto-detect)
-                            thread_count = std::wcstol(args.c_str(), nullptr, 10);
-                            if (thread_count < 0) thread_count = 0;
+                            // Several rules per step used to be possible and
+                            // changed the dynamics; a program asking for that
+                            // must not quietly run as something else.
+                            if (std::wcstol(args.c_str(), nullptr, 10) != 1) {
+                                load_error = fname + ": #threads other than 1 is gone; "
+                                             "the tag nights-1.0 still has it";
+                                std::cerr << load_error << std::endl;
+                                return false;
+                            }
                         } else if (keyword == L"transient") {
                             // #transient <chars> - chars that don't update memory.c on write
                             // (overlay semantic; required by moving-particle / cursor patterns).
@@ -690,11 +635,6 @@ void Derivation::reset(const Grammar2D &g, int row, int col) {
     // Cache wrap calculation values
     this->effective_max_row = ((row - 1) / g.grid_height) * g.grid_height;
     this->effective_max_col = (col / g.grid_width) * g.grid_width;
-
-    // Initialize global thread pool on first use (using default hardware detection)
-    if (g.thread_count > 1) {
-        initializeGlobalThreadPool();
-    }
 }
 
 void Derivation::init(bool clear) {
@@ -1023,7 +963,6 @@ bool Derivation::fire(wchar_t key, int r, int c, const Grammar2D::Rule &rule, si
     score += rule.reward;
     if (stats_fp) ++stats[stats_key(rule.lhs, idx)].applied;
     ++event_step;
-    ++batch_step;
     if (trace_fp) log_apply(score, src, key, rule.lhs, idx, r, c);
     return true;
 }
@@ -1063,9 +1002,8 @@ bool Derivation::step(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char sr
         if (a.find(nit->second) != a.end())
             xx.push_back(nit->first);
     }
-    // x is unordered and parallel batches update it in thread-completion
-    // order, so its iteration order leaks scheduling. Canonical order keeps
-    // the seeded RNG stream mapping to the same candidates across runs.
+    // x is unordered; canonical order keeps the seeded RNG stream mapping to
+    // the same candidates across runs.
     std::sort(xx.begin(), xx.end());
 
     if (xx.size() <= 0)
@@ -1120,7 +1058,6 @@ bool Derivation::step(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char sr
                 score += rule.reward;
                 if (stats_fp) ++stats[stats_key(nit->a, nit->c)].applied;
                 ++event_step;
-                ++batch_step;   // one rule, therefore one step
                 if (trace_fp) log_apply(score, src, key, nit->a, nit->c, rc.first, rc.second);
                 return true;
             }
@@ -1227,9 +1164,7 @@ bool Derivation::apply_impl(int ro, int co, const Grammar2D::Rule &rule,
                 {
                     int combined_attrs = d.fore_attrs | d.back_attrs;
 
-                    // Critical section: screen and memory updates
                     {
-                        std::lock_guard<std::mutex> lock(screen_mutex);
                         // Capture pre-write state for watch logging (only if needed).
                         bool watched = trace_fp && !watch_cells.empty()
                                      && watch_cells.count({wrapped_r, wrapped_c}) > 0;
@@ -1255,7 +1190,6 @@ bool Derivation::apply_impl(int ro, int co, const Grammar2D::Rule &rule,
                         }
                     }
                 }
-                // Critical section: x map update.
                 // Use d.c (resolved char) not rep so that $ memory-restore puts
                 // the restored char in x — otherwise '$' lingers and the cell
                 // becomes invisible to lhs-based rule scheduling, breaking any
@@ -1263,7 +1197,6 @@ bool Derivation::apply_impl(int ro, int co, const Grammar2D::Rule &rule,
                 // ==^T$78- walk in tetris). Pre-existing engine bug, masked
                 // historically by the old non-sticky memory.c semantics.
                 {
-                    std::lock_guard<std::mutex> lock(screen_mutex);
                     auto loc = std::pair{wrapped_r, wrapped_c};
                     x[loc] = d.c;
                     if (active_valid) dirty.push_back(wrapped_r * col + wrapped_c);
@@ -1286,305 +1219,6 @@ int Derivation::getColor(char fore, char back) {
     return -1;
 }
 
-ScreenArea Derivation::calculateRuleArea(int ro, int co, const Grammar2D::Rule &rule) {
-    // Conflict footprint = the rule's ACTUAL cells: LHS cells at the
-    // dry-run origin, RHS cells at the apply origin (the two-@-anchor
-    // geometry), boundary marker excluded. The previous implementation
-    // walked the whole body from the apply origin, inflating boxes with
-    // phantom cells (e.g. a recovery's @@@ claimed 3 cells), which
-    // over-blocked batches anisotropically -- found by the 2-site toy
-    // model validation (horizontally adjacent recoveries could never
-    // co-fire in one batch).
-
-    ScreenArea area = {INT_MAX, INT_MIN, INT_MAX, INT_MIN};
-    bool found_any = false;
-
-    // ro/co is the apply origin (caller passes position - rq/cq);
-    // reconstruct the dry-run origin from the rule's anchor offsets.
-    bool horiz = rule.cq > rule.co;
-    int ro_dry = ro + rule.rq - rule.ro;
-    int co_dry = co + rule.cq - rule.co;
-
-    int r = 0;
-    int c = 0;
-
-    for (size_t i = 0; i < rule.rhs.length(); ++i, ++c) {
-        wchar_t ch = rule.rhs[i];
-        if (ch == L'\n') {
-            ++r;
-            c = -1;
-            continue;
-        }
-        if (ch == L' ') continue;
-
-        // Region split mirrors apply_impl: boundary cell belongs to
-        // neither region and is skipped entirely.
-        bool is_lhs;
-        if (horiz) {
-            if (c == rule.cm) continue;      // boundary column marker
-            is_lhs = c < rule.cm;
-        } else {
-            if (r == rule.rm) continue;      // boundary row marker
-            is_lhs = r < rule.rm;
-        }
-
-        int wrapped_r = is_lhs ? wrap_row(ro_dry + r) : wrap_row(ro + r);
-        int wrapped_c = is_lhs ? wrap_col(co_dry + c) : wrap_col(co + c);
-
-        if (!found_any) {
-            area.min_row = area.max_row = wrapped_r;
-            area.min_col = area.max_col = wrapped_c;
-            found_any = true;
-        } else {
-            area.min_row = std::min(area.min_row, wrapped_r);
-            area.max_row = std::max(area.max_row, wrapped_r);
-            area.min_col = std::min(area.min_col, wrapped_c);
-            area.max_col = std::max(area.max_col, wrapped_c);
-        }
-    }
-
-    // If no characters found, use a minimal area at rule position
-    if (!found_any) {
-        int wrapped_r = wrap_row(ro);
-        int wrapped_c = wrap_col(co);
-        area = {wrapped_r, wrapped_r, wrapped_c, wrapped_c};
-    }
-
-    return area;
-}
-
-std::vector<RuleApplication> Derivation::gatherApplicableRules(wchar_t key) {
-    std::vector<RuleApplication> applicable_rules;
-
-    if (incremental && !stats_fp) {
-        Active &act = active_for(key);
-        if (act.live == 0) return applicable_rules;
-        for (int cell = 0; cell < row * col; ++cell) {
-            if (!act.count[cell]) continue;
-            const int r = cell / col, c = cell % col;
-            each_applicable(key, r, c, [&](uint32_t ri, const Grammar2D::Rule &rule) {
-                applicable_rules.push_back({{r, c}, &rule, ri, rule.weight});
-            });
-        }
-        return applicable_rules;
-    }
-
-    const auto &a = anchors_for(key);
-
-    std::vector<std::pair<int, int> > xx;
-    for (auto nit = x.begin(); nit != x.end(); ++nit) {
-        if (a.find(nit->second) != a.end())
-            xx.push_back(nit->first);
-    }
-    // Same canonical ordering as step(): see comment there.
-    std::sort(xx.begin(), xx.end());
-
-    for (auto nit = xx.begin(); nit != xx.end(); ++nit) {
-        auto &n = x[*nit];
-        auto res = g.R.find(n);
-        if (res != g.R.end()) {
-            auto &rs = res->second;
-            for (uint32_t ri : *candidates(n, key, nit->first, nit->second)) {
-                const auto &rule = rs[ri];
-                if (rule.probe_ch) {
-                    wchar_t sc = screen_chars[wrap_row(nit->first + rule.probe_dr) * col
-                                              + wrap_col(nit->second + rule.probe_dc)];
-                    if (sc == L' ') sc = L'~';
-                    if (sc != rule.probe_ch) continue;
-                }
-                if (stats_fp) ++stats[stats_key(n, ri)].considered;
-                bool app = apply_impl<true>(nit->first - rule.ro, nit->second - rule.co, rule);
-                if (app) {
-                    if (stats_fp) ++stats[stats_key(n, ri)].applicable_locs;
-                    applicable_rules.push_back({*nit, &rule, ri, rule.weight});
-                }
-            }
-        }
-    }
-
-    return applicable_rules;
-}
-
-bool Derivation::stepMultithreaded(wchar_t key, int &score, Grammar2D::Rule *dbgrule,
-                                   std::vector<wchar_t> *sounds, char src) {
-    // Discrete-event semantics: keypresses and non-zero-interval timings fire
-    // exactly one rule per event. Parallel firing only allowed for continuous
-    // (interval==0) timings, where many cells naturally update per tick.
-    auto tit = g.timing_chars.find(key);
-    bool parallel_allowed = (g.thread_count > 1)
-                         && (src != 'k')
-                         && (tit != g.timing_chars.end())
-                         && (tit->second == 0);
-    if (!parallel_allowed) {
-        bool result = step(key, score, dbgrule, src);
-        // Collect sound from the applied rule if successful
-        if (result && sounds && dbgrule && dbgrule->sound != 0) {
-            sounds->push_back(dbgrule->sound);
-        }
-        return result;
-    }
-
-    auto applicable_rules = gatherApplicableRules(key);
-    if (applicable_rules.empty()) {
-        return false;
-    }
-
-    // Shuffle applicable rules to eliminate order bias in conflict detection
-    for (size_t i = applicable_rules.size() - 1; i > 0; --i) {
-        size_t j = random() % (i + 1);
-        std::swap(applicable_rules[i], applicable_rules[j]);
-    }
-
-    std::vector<RuleApplication> selected_rules;
-    std::vector<ScreenArea> selected_areas;
-
-    double total_weight = 0.0;
-    for (const auto& app : applicable_rules) {
-        total_weight += app.weight;
-    }
-
-    while (!applicable_rules.empty() && selected_rules.size() < static_cast<size_t>(g.thread_count)) {
-        double prob = static_cast<double>(random()) / RAND_MAX * total_weight;
-        double sum_weight = 0.0;
-        size_t selected_idx = 0;
-
-        for (size_t i = 0; i < applicable_rules.size(); ++i) {
-            sum_weight += applicable_rules[i].weight;
-            if (sum_weight >= prob) {
-                selected_idx = i;
-                break;
-            }
-        }
-
-        auto& selected = applicable_rules[selected_idx];
-        ScreenArea area = calculateRuleArea(
-            selected.position.first - selected.rule->rq,
-            selected.position.second - selected.rule->cq,
-            *selected.rule
-        );
-
-        bool conflicts = false;
-        for (const auto& existing_area : selected_areas) {
-            if (area.overlaps(existing_area)) {
-                conflicts = true;
-                break;
-            }
-        }
-
-        if (!conflicts) {
-            selected_rules.push_back(selected);
-            selected_areas.push_back(area);
-            if (dbgrule && selected_rules.size() == 1) {
-                *dbgrule = *selected.rule;
-            }
-        }
-
-        total_weight -= selected.weight;
-        applicable_rules.erase(applicable_rules.begin() + selected_idx);
-    }
-
-    if (selected_rules.empty()) {
-        return false;
-    }
-
-    // Track threading stats for debugging
-    g_total_steps++;
-    if (selected_rules.size() > 1) g_parallel_steps++;
-
-    if (selected_rules.size() == 1) {
-        bool applied = apply_impl<false>(
-            selected_rules[0].position.first - selected_rules[0].rule->rq,
-            selected_rules[0].position.second - selected_rules[0].rule->cq,
-            *selected_rules[0].rule
-        );
-        if (applied) {
-            score += selected_rules[0].rule->reward;
-            if (stats_fp) ++stats[stats_key(selected_rules[0].rule->lhs, selected_rules[0].rule_index)].applied;
-            ++event_step;
-            ++batch_step;
-            if (trace_fp) log_apply(score, src, key,
-                                    selected_rules[0].rule->lhs, selected_rules[0].rule_index,
-                                    selected_rules[0].position.first, selected_rules[0].position.second);
-            // Collect sound from successfully applied rule
-            if (sounds && selected_rules[0].rule->sound != 0) {
-                sounds->push_back(selected_rules[0].rule->sound);
-            }
-        }
-        return applied;
-    }
-
-    std::vector<std::future<bool>> futures;
-    std::vector<int> rewards;
-    std::vector<wchar_t> rule_sounds;
-
-    for (const auto& app : selected_rules) {
-        rewards.push_back(app.rule->reward);
-        rule_sounds.push_back(app.rule->sound);
-        // Use global thread pool (limit tasks to program's thread_count preference)
-        if (global_thread_pool && futures.size() < static_cast<size_t>(g.thread_count)) {
-            futures.push_back(global_thread_pool->enqueue([this, app]() {
-                // Fine-grained locking - most processing happens in parallel
-                return apply_impl<false>(
-                    app.position.first - app.rule->rq,
-                    app.position.second - app.rule->cq,
-                    *app.rule
-                );
-            }));
-        } else {
-            // If no global pool or exceeding program's thread preference, run sequentially
-            bool applied = apply_impl<false>(
-                app.position.first - app.rule->rq,
-                app.position.second - app.rule->cq,
-                *app.rule
-            );
-            // Create a resolved future for consistency
-            std::promise<bool> promise;
-            promise.set_value(applied);
-            futures.push_back(promise.get_future());
-        }
-    }
-
-    bool any_applied = false;
-    for (size_t i = 0; i < futures.size(); ++i) {
-        if (futures[i].get()) {
-            score += rewards[i];
-            // The batch is one step however many rules it carries, so the
-            // counter advances on the first rule that lands and then holds.
-            if (!any_applied) ++batch_step;
-            any_applied = true;
-            if (stats_fp) ++stats[stats_key(selected_rules[i].rule->lhs, selected_rules[i].rule_index)].applied;
-            ++event_step;
-            if (trace_fp) log_apply(score, src, key,
-                                    selected_rules[i].rule->lhs, selected_rules[i].rule_index,
-                                    selected_rules[i].position.first, selected_rules[i].position.second);
-            // Collect sound from successfully applied rule
-            if (sounds && rule_sounds[i] != 0) {
-                sounds->push_back(rule_sounds[i]);
-            }
-        }
-    }
-
-    return any_applied;
-}
-
-std::pair<int, int> Derivation::getThreadingStats() {
-    return {g_parallel_steps, g_total_steps};
-}
-
-void Derivation::initializeGlobalThreadPool(int max_threads) {
-    if (!global_thread_pool) {
-        // Use provided max_threads, or auto-detect if 0
-        size_t thread_count;
-        if (max_threads > 0) {
-            thread_count = static_cast<size_t>(max_threads);
-        } else {
-            thread_count = std::thread::hardware_concurrency();
-            if (thread_count == 0) thread_count = 4; // fallback
-        }
-        global_thread_pool = std::make_unique<ThreadPool>(thread_count);
-    }
-}
-
 // --- Instrumentation ---
 
 bool Derivation::apply_recorded(wchar_t lhs, size_t idx, int ro, int co) {
@@ -1603,13 +1237,10 @@ void Derivation::log_apply(int score, char src, wchar_t trig, wchar_t lhs, size_
         head = it->second[idx].lhsa.c_str();
         src_line = it->second[idx].source_line;
     }
-    // batch_step trails the rule head (which may contain spaces but never a
-    // tab), so every analyzer that indexes columns positively is unaffected.
-    fprintf(trace_fp, "apply\t%llu\t%d\t%c\t%lc\t%lc\t%zu\t%d\t%d\t%d\t%ls\t%llu\n",
+    fprintf(trace_fp, "apply\t%llu\t%d\t%c\t%lc\t%lc\t%zu\t%d\t%d\t%d\t%ls\n",
             (unsigned long long)event_step, score,
             src ? src : '-',
-            (wint_t)trig, (wint_t)lhs, idx, ro, co, src_line, head,
-            (unsigned long long)batch_step);
+            (wint_t)trig, (wint_t)lhs, idx, ro, co, src_line, head);
 }
 
 void Derivation::log_cellwrite(uint64_t step, int r, int c,

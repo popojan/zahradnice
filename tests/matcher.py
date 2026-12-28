@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """The incremental matcher must be the full scan, not merely end where it ends.
 
-Compared per program, seed and thread count, against --scan: the whole trace,
+Compared per program and seed, against --scan: the whole trace,
 i.e. which rule fired where at every step. Both draw once per step from the
 same RNG against the same running sum, so a candidate missing, extra, out of
-order or misweighted shifts the draw and the traces part. At N threads a trace
-also carries the batch each rule belonged to.
+order or misweighted shifts the draw and the traces part.
 
 usage: tests/matcher.py [path-to-zahradnice-headless]
 """
@@ -59,12 +58,12 @@ fringe.flush()
 CASES.append((fringe.name, "T" * 400, "8,15"))
 
 
-def run(prog, inp, screen, seed, threads, scan):
+def run(prog, inp, screen, seed, scan):
     fd, trace = tempfile.mkstemp()
     os.close(fd)
     try:
         cmd = [HEADLESS, prog, "--input", inp, "--screen", screen, "--seed", str(seed),
-               "--threads", str(threads), "--dump-screen", "-.txt", "--trace", trace]
+               "--dump-screen", "-.txt", "--trace", trace]
         p = subprocess.run(cmd + (["--scan"] if scan else []), capture_output=True, timeout=50)
         with open(trace, "rb") as f:
             return p.returncode, p.stdout, f.read()
@@ -73,16 +72,16 @@ def run(prog, inp, screen, seed, threads, scan):
 
 
 def case(c):
-    prog, inp, screen, seed, threads = c
-    ref, new = run(prog, inp, screen, seed, threads, True), run(prog, inp, screen, seed, threads, False)
+    prog, inp, screen, seed = c
+    ref, new = run(prog, inp, screen, seed, True), run(prog, inp, screen, seed, False)
     applied = sum(l.startswith(b"apply\t") for l in ref[2].splitlines())
     return c, ref == new and ref[0] == 0 and applied > 0, applied
 
 
-jobs = [(p, i, s, seed, n) for p, i, s in CASES for seed in (1, 2) for n in (1, 4)]
+jobs = [(p, i, s, seed) for p, i, s in CASES for seed in (1, 2)]
 failed = 0
 with ThreadPoolExecutor(4) as ex:
-    for (prog, _, screen, seed, n), ok, applied in ex.map(case, jobs):
+    for (prog, _, screen, seed), ok, applied in ex.map(case, jobs):
         failed += not ok
-        print(f"{'PASS' if ok else 'FAIL'} matcher/{prog} @{screen} seed={seed} threads={n}: {applied} rules")
+        print(f"{'PASS' if ok else 'FAIL'} matcher/{prog} @{screen} seed={seed}: {applied} rules")
 sys.exit(1 if failed else 0)

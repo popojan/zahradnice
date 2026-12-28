@@ -410,9 +410,7 @@ chosen copy.
 
 **Avoid.** Give every rule anchored on a repeated glyph a body cell that
 only matches from the intended copy (e.g. `>` at (1,0) pins the top
-bracket). Audit *all* rules on that lhs, including passive ones — two
-anchorings with disjoint footprints can even co-fire in one multithreaded
-batch (a tax rule double-charged this way).
+bracket). Audit *all* rules on that lhs, including passive ones.
 
 ---
 
@@ -497,7 +495,7 @@ anchor on:
 
 ```sh
 for k in 5 40 400 4000 30000; do
-  ./zahradnice-headless prog.cfg --threads 1 --max-steps $k --input @ticks \
+  ./zahradnice-headless prog.cfg --max-steps $k --input @ticks \
     | tail -n +2 | fold -w1 | sort -u
 done   # then intersect
 ```

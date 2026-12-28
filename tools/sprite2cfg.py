@@ -171,7 +171,7 @@ def emit_cfg(frames_data, anchor_rc, title, timing_ms, shift_x, floor,
                  if trigger == "T"
                  else f"#help {title}: press '{trigger}' to step - SPACE pause - ESC quit")
     out = [
-        f"#! {title} {{parallel}}",
+        f"#! {title}",
         help_line,
     ]
     if trigger == "T":

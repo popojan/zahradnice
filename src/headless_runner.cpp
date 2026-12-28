@@ -8,7 +8,6 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
-#include <thread>
 #include <unistd.h>
 
 namespace zg {
@@ -68,17 +67,7 @@ int run_headless_input(const HeadlessOptions& opts) {
         // --param reaches the program named on the command line and no other,
         // so a menu's wrapper entries keep the values they set themselves.
         if (path == initial_config) g.param_overrides = opts.params;
-        if (!g.loadFromFile(path)) return false;
-        if (opts.threads > 0) {
-            // Explicit --threads wins over the program's own #threads: a run
-            // pinned to one worker is reproducible whatever the host's core
-            // count, which is what the fixture tests rely on.
-            g.thread_count = opts.threads;
-        } else if (g.thread_count == 0) {
-            g.thread_count = opts.trace_path.empty()
-                ? std::thread::hardware_concurrency() : 1;
-        }
-        return true;
+        return g.loadFromFile(path);
     };
 
     Grammar2D cfg;
@@ -90,7 +79,6 @@ int run_headless_input(const HeadlessOptions& opts) {
     int actual_seed = (opts.seed == 0) ? static_cast<int>(time(0)) : opts.seed;
     srand(actual_seed);
     srandom(actual_seed);
-    Derivation::initializeGlobalThreadPool(cfg.thread_count);
 
     Derivation w;
     HeadlessDisplay disp;
@@ -104,14 +92,9 @@ int run_headless_input(const HeadlessOptions& opts) {
         if (trace_fp) {
             std::setvbuf(trace_fp, nullptr, _IOLBF, 0);
             w.set_trace_file(trace_fp);
-            std::fprintf(trace_fp, "# zahradnice-trace v3\n");
+            std::fprintf(trace_fp, "# zahradnice-trace v4\n");
             std::fprintf(trace_fp, "# seed=%d\n", actual_seed);
             std::fprintf(trace_fp, "# screen=%d,%d\n", opts.rows, opts.cols);
-            // #threads is a dynamical parameter, not a performance knob: the
-            // multi-rule gate changes which rules co-fire, and an experiment
-            // measured the contact process's lambda_c moving with it. A trace
-            // that does not carry it cannot be replayed.
-            std::fprintf(trace_fp, "# threads=%d\n", cfg.thread_count);
             // Provenance: with parameters a run is no longer determined by the
             // top-level path alone. An analyzer re-parses the program to map
             // src_line -> rule, so it needs the resolved values and the exact
@@ -191,7 +174,6 @@ int run_headless_input(const HeadlessOptions& opts) {
     std::wstring active_template;   // `#!` is global and outlives its program
     std::wstring help_text;         // `#help` is re-read on every load
     std::wstring last_lhsa;
-    std::vector<wchar_t> sounds_dummy;
 
     while (config != "quit" && !stopped) {
         Grammar2D g;
@@ -236,7 +218,7 @@ int run_headless_input(const HeadlessOptions& opts) {
             rule.load = false;
             rule.engine_action = false;
             bool applied = placed ? w.step_at(trig, at_r, at_c, score, &rule, src)
-                                  : w.stepMultithreaded(trig, score, &rule, &sounds_dummy, src);
+                                  : w.step(trig, score, &rule, src);
             if (applied) last_lhsa = rule.lhsa;
             // --until: a trigger in the set is re-fed while it applies something,
             // so one byte means "this phase, to quiescence" -- the run-until-no-
@@ -257,7 +239,7 @@ int run_headless_input(const HeadlessOptions& opts) {
                     rule.sound = 0;
                     rule.load = false;
                     rule.engine_action = false;
-                    applied = w.stepMultithreaded(trig, score, &rule, &sounds_dummy, src);
+                    applied = w.step(trig, score, &rule, src);
                     if (applied) last_lhsa = rule.lhsa;
                 }
             }
@@ -326,12 +308,9 @@ int run_headless_input(const HeadlessOptions& opts) {
     w.log_program_exit(score);
 
     if (!opts.dump_path.empty()) {
-        auto [par, tot] = w.getThreadingStats();
-        int parallel_pct = tot > 0 ? (100 * par / tot) : -1;
         std::wstring line = format_status_line(active_template, help_text, score,
                                                static_cast<int>(events),
-                                               static_cast<int>(w.get_batch_step()),
-                                               0, parallel_pct, last_lhsa, opts.cols);
+                                               0, last_lhsa, opts.cols);
         disp.set_status(line);
         dump_screen_by_ext(disp, opts.dump_path);
     }

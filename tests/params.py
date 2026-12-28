@@ -48,7 +48,7 @@ def run(cfg, *args, expect_ok=True):
     d = os.path.dirname(cfg)
     screen, trace = os.path.join(d, "out.txt"), os.path.join(d, "out.trace")
     p = subprocess.run(
-        [BIN, cfg, "--seed", "5", "--screen", SCREEN, "--threads", "1",
+        [BIN, cfg, "--seed", "5", "--screen", SCREEN,
          "--input", TICKS, "--dump-screen", screen, "--trace", trace, *args],
         capture_output=True, text=True)
     body = open(screen).read() if p.returncode == 0 and os.path.exists(screen) else ""
@@ -60,9 +60,8 @@ def run_combined(cfg, *args):
     """The same run through `zahradnice --headless`; screen only."""
     screen = os.path.join(os.path.dirname(cfg), "combined.txt")
     p = subprocess.run(
-        # the combined binary spells the thread cap --max-threads
         [COMBINED, "--headless", cfg, "--seed", "5", "--screen", SCREEN,
-         "--max-threads", "1", "--input", TICKS, "--dump-screen", screen, *args],
+         "--input", TICKS, "--dump-screen", screen, *args],
         capture_output=True, text=True)
     return p.returncode, p.stderr, (open(screen).read() if p.returncode == 0
                                     and os.path.exists(screen) else "")
@@ -181,10 +180,6 @@ with tempfile.TemporaryDirectory() as d:
     # --- both front ends honour an override -------------------------------
     # zahradnice.cpp and headless_main.cpp fill HeadlessOptions separately;
     # a field added to one is easy to forget in the other.
-    # The two front ends are not compared screen-for-screen: the combined
-    # binary has no --threads, so a program asking for more than one runs
-    # differently there. What must hold is that the override reaches the
-    # weight here too.
     if os.path.exists(COMBINED):
         rc_c, err_c, s_c_def = run_combined(param)
         _, _, s_c_hi = run_combined(param, "--param", "W=100")

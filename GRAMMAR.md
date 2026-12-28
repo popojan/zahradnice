@@ -9,10 +9,8 @@ Companion documents: `GRAMMAR-pitfalls.md` (engine quirks that bite in practice)
 1. **Load a program**, recursively processing `#include` directives as text substitution. The assembled text is parsed line by line.
 2. **Acquire a trigger**: either a user keypress, or a timing event (when a `#timing` interval has elapsed since last firing), or `0` (no event) when nothing is pending.
 3. **Find applicable rules** whose trigger key matches and whose LHS context matches the screen state at some position.
-4. **Sample one or more rules** (cumulative-weight random selection):
-   - Normally exactly one rule per event.
-   - Only for an *immediate* timing trigger (`#timing <c> 0`) under `#threads >1`: up to N rules whose footprints do not overlap. See [Multi-rule execution](#multi-rule-execution).
-5. **Apply** the chosen rule(s): write replacement cells, update score, queue sounds, fire engine actions, or trigger program switches.
+4. **Sample one rule** (cumulative-weight random selection): exactly one per event.
+5. **Apply** it: write replacement cells, update score, queue sounds, fire engine actions, or trigger program switches.
 6. **Repeat** from step 2.
 
 Screen row 0 is reserved for the status line. Rule rows are 1..N-1.
@@ -138,16 +136,14 @@ All directives use the form `#<keyword> <args>` (no space between `#` and keywor
 | Variable | Meaning |
 |---|---|
 | `{score}` | Cumulative score (preserved across program switches). |
-| `{steps}` | Applied rules, cumulative across program switches. A step that applied several rules in parallel counts each of them, so the total does not move with the thread count — which is what makes it the comparable measure. Same number as the trace's step column and `--max-steps`. |
-| `{batches}` | Steps proper: one per trigger event that applied anything, whatever the batch size. Same number as the trace's `batch` column. Equal to `{steps}` at `#threads 1`; above it, `{steps}`/`{batches}` is the mean batch size, and `{parallel}` says how often a step batched at all. |
+| `{steps}` | Applied rules, cumulative across program switches. Same number as the trace's `step` column. |
 | `{moves}` | Steps triggered by user input only (excludes timing events and ineffective keypresses). |
-| `{parallel}` | Parallel-execution percentage as e.g. `42%`; empty if no threading stats have accumulated. |
 | `{help}` | Current program's `#help` text. |
 
 If no program has declared a template, the default is:
 
 ```
-Score: {score} Steps: {steps} {parallel} {help}
+Score: {score} Steps: {steps} {help}
 ```
 
 **Inheritance.** The active template is a single global, not a stack: whenever a program with a non-empty `#!` is loaded it becomes the template for every subsequently loaded program that does not declare its own — including programs returned to via the call stack. `#help` is the opposite: it is re-read on every program load, so it is always local to the running program (and becomes empty if the program declares none).
@@ -247,7 +243,7 @@ This is what moving sprites need. A non-terminal walking across scenery must be 
 
 ### Threads
 
-`#threads <count>` — sets the number of rules that may be applied in parallel per step. `1` (default) means one rule per step. `0` means auto-detect from CPU count, which makes the derivation depend on the machine. `>1` allows up to `<count>` non-conflicting rules per step, but only for immediate timing triggers. See [Multi-rule execution](#multi-rule-execution).
+`#threads 1` is accepted and says what always holds: one rule per step. Any other count is an error — several rules per step used to be possible, and changed the dynamics (`experiments/convergence/results.md`); the tag `nights-1.0` still has it.
 
 ## Initial symbols
 
@@ -353,7 +349,7 @@ A rule is **applicable** at a screen position when:
 2. The screen character at the rule's anchor position equals the LHS non-terminal.
 3. Every non-space cell of the rule body's LHS region matches the corresponding screen cell (per the matching rules below).
 
-When multiple rules are applicable across all positions and rules, one (or more, in multi-rule mode) is selected by cumulative-weight random sampling, then applied.
+When multiple rules are applicable across all positions and rules, one is selected by cumulative-weight random sampling, then applied.
 
 ### Header
 
@@ -495,18 +491,6 @@ Otherwise, one applicable pair is sampled with probability proportional to `rule
 
 Weights are relative *within one step's applicable set*. A tiny weight does not make an event rare when it is the only rule that matches — it will fire every step until something else becomes applicable.
 
-### Multi-rule execution
-
-Multiple rules per step are gated: they require `#threads > 1` **and** a trigger that is an immediate timing (`#timing <c> 0`) **and** an event that did not come from a keypress. Keypresses and interval-based timings always apply exactly one rule, so discrete-event semantics (one move per key, one tick per interval) are preserved regardless of thread count.
-
-When the gate opens:
-
-1. The applicable set is computed as above, then shuffled to remove order bias.
-2. Up to `thread_count` rules are sampled one at a time (without replacement, weight-proportional). Each candidate's bounding box is computed over its **actual non-space cells** — LHS cells at the dry-run origin, RHS cells at the apply origin, boundary marker excluded. If the bounding box overlaps any previously selected rule's bounding box, the candidate is discarded; otherwise it is added to the selected set.
-3. All selected rules are applied — concurrently if a global thread pool is available, sequentially otherwise. The score is incremented by the sum of rewards. All sounds are queued. Engine actions and program switches: only the first selected rule's are processed.
-
-The conflict footprint is **conservative by design**: it covers read-only LHS cells as well as written ones. This guarantees that any parallel step's outcome is reachable by *some* single-threaded interleaving — multi-rule execution never produces a screen state that single-rule execution could not. The cost is lost parallelism in two situations: (a) two rules read the same cell but neither writes to it, and (b) two rules' bounding rectangles overlap but their actual non-space cells are disjoint (e.g., complementary L-shaped bodies). In both situations the rules will not co-fire in the same step; they will fire on consecutive steps instead, with no change to eventual screen state.
-
 ### Wrapping
 
 All coordinate writes and reads are wrapped toroidally over the effective screen area:
@@ -550,16 +534,6 @@ Memory is read as a side effect of:
 - A rule writing a cell whose background field is `8` (transparent) — the saved background is used.
 
 The direct consequence: a moving non-terminal that is *not* declared transient overwrites memory as it goes, so restoring behind it reproduces the sprite instead of the scenery, painting a solid trail. Declare the sprite's characters `#transient`.
-
-## Multithreading
-
-`#threads <count>`:
-
-- `0` — auto-detect from `std::thread::hardware_concurrency()`, falling back to 1. Recording a trace (`--trace`) forces 1 for replay determinism.
-- `1` (default) — single-threaded; one rule per step.
-- `>1` — multi-rule execution as described above, subject to the immediate-timing gate.
-
-A global thread pool is shared across all loaded programs (its size is set by `--max-threads`, defaulting to the hardware concurrency with a fallback of 4). Threading statistics (`{parallel}` template variable) accumulate over the lifetime of the engine process.
 
 ## Program switching and the call stack
 

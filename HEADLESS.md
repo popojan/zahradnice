@@ -52,16 +52,6 @@ Composes with `--replay`, `--replay-snapshot`, `--mem-snapshot`,
 `--trace`, `--trace-cell`, `--stats`, `--seed`, `--screen`. See
 TRACING.md for those flags.
 
-`--threads N` pins how many rules may be applied per step. It is part of a
-run's identity, not a speed setting: the multi-rule gate changes which rules
-co-fire, so a seed reproduces a trajectory only at the thread count that
-produced it (an experiment measured the contact process's effective lambda_c
-moving with it). The count is recorded in the trace header as `# threads=N`.
-Replay reconstructs single-threaded runs only -- a trace logs one `apply` line
-per applied rule and marks no batch boundaries, so a multi-rule step cannot be
-told from the same rules applied in sequence; replaying one is refused with a
-message rather than mis-reported as a divergence.
-
 In a program that declares `#mouse`, `@R,C;` before a trigger gives it a
 place: `@4,7;b` is `b` fired by the pointer at row 4, column 7 (row 0 is the
 status line). Since `--input @…` names a file, pipe an input that *starts*
@@ -217,8 +207,7 @@ small, dependency-free binary for CI or LLM authoring; the full
 ## Determinism
 
 `--seed` (or implicit time-based) seeds both `srand` and `srandom`.
-Single-threaded execution by default in headless+input. Replay forces
-`thread_count=1` and replays the recorded trigger sequence
+Replay re-feeds the recorded trigger sequence
 bit-for-bit until engine logic actually changes — divergence is
 reported on stderr.
 

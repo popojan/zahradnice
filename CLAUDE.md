@@ -119,7 +119,7 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 **Derivation class (`grammar.h:90-129`):**
 - `x` - Map from (row,col) coordinates to characters representing current screen state (non-terminals only)
 - `memory` - Array for local state storage used by advanced programs
-- `screen_chars` - Flat `wchar_t` array indexed by `r*col + c`, redundantly mirroring the displayed character at every cell. Read in `apply_impl` for every context-match. Introduced to avoid mutex contention on curses reads from worker threads, but is also the architectural reason single-threaded rule matching is fast: every dry-run match becomes an O(1) array index instead of a curses round-trip or `x` map lookup. The cost that dominates is the *match* phase, not the post-match one: `gatherApplicableRules` / `step` are fully serial, and before the rule index below they dry-ran every rule of a family at every anchor on screen — measured at 8018 dry-runs per applied rule for `programs/primes/06-umeo.cfg`.
+- `screen_chars` - Flat `wchar_t` array indexed by `r*col + c`, redundantly mirroring the displayed character at every cell. Read in `apply_impl` for every context-match. The architectural reason rule matching is fast: every dry-run match becomes an O(1) array index instead of a curses round-trip or `x` map lookup. The cost that dominates is the *match* phase, not the post-match one: before the rule index below they dry-ran every rule of a family at every anchor on screen — measured at 8018 dry-runs per applied rule for `programs/primes/06-umeo.cfg`.
 - Incremental matching (`step_incremental`, `active_for`): the applicable set per trigger is kept between steps and
   repaired only around written cells; a Fenwick tree over cell weights makes the draw logarithmic. Trace-identical to the
   scan (`tests/matcher.py`). The scan survives only as `zahradnice-headless --scan` and for `--stats`.
@@ -132,8 +132,8 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
   - `rules_for(anchor, key)` buckets a family by the character its probe pins, keeping rules that pin a different cell
     (or nothing) in `others`. Both lists are ascending and are merged, so candidates arrive in plain scan order —
     the derivation is byte-identical to the unindexed scan for a given seed. Measured 4–11x fewer dry-runs, 1.03–2.5x wall clock.
-- `#threads` defaults to 1. More is a dynamical parameter, not a speed-up: since incremental matching no program measured
-  runs faster with it, and busy ones run up to ~80x slower (the batch path lists every candidate).
+- One rule per step, always. Multi-rule steps were removed (slower after incremental matching, and they shifted the
+  dynamics); `#threads 1` / `--threads 1` are still accepted, other counts are errors. Tag `nights-1.0` has the old engine.
 - Grid-based 2D transformation system with color support
 
 ## Special Files

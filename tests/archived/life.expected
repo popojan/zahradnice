@@ -1,23 +1,23 @@
- Game of Life.  Controls: a/s/d/w  move  e/toggle life  g/place glider ==1T148.~
+ Game of Life.  Controls: a/s/d/w  move  e/toggle life  g/place glider ==2T348oo
 
 
 
 
 
-                                       1.I2.I2.I1.I
-                                       2.I1oF1oG1.H
-                                       2.I1oD1oB2.D
-                                 1.H2.I1.F4.H2.F1.G
-                     1.I2.I2.I2.I2.H2oI1oD2oG2oG2.H0.D
-                     2.I0oC3oI4.I2oH3.E5.I3oG5.H2oI2.I
-                     2.I3oI3oI5.I0oC5.I0oC2.H4.H2oI4.I2.I2.I  I
-                     1.I2.I2.H4.H1oE4.H1oG2.C3.I1oD5.I2oG3oI  I
-                              2.G oe5.H1.F1.D4.I2oI4.I3oI3oI2.I
-                                 2.I2oI2oF1oD1oC2.I2.I2.I2.I  I
-                                 2.I4.I5.I3.G2.F1.I
-                                 2.I2oG1oB2.I
-                                 2.I1oD3oI2.I
-                                 1.G2.I2.I  I
+                                         I2.I2.I0.F
+                                         I3oI1oD2.I
+                                       2.I3oI3oG2.I
+                                 1.I2.H4.I5.I4.I2.I
+                     1.H2.I2.I2.I2.I1oF3oI1oC3oI2.I1.I
+                     0.E3oH3oI1.D2oH5.I5.I1oC5.I1oG1.H
+                     2.I3oF3oI5.I1oD5.I1oG3.I4.I2oI4.I0.E1.H1.I
+                     1.E2.I2.I4.I2oI5.I1oI2.I3.I1oG5.I2oG1oF1.F
+                              2.I0oC5.I4.I4.I4.I1oE4.I3oG3oG2.H
+                              1.I2.I2oI2oI1oB2oI2.I2.I2.H2.G1.G
+                                 2.I4.I3.F3.H2.I  I
+                                 2.I3oI1oG2.I
+                                 2.I0oC3oD2.I
+                                 0.B2.F2.F1.I
 
 
 

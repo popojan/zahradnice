@@ -142,10 +142,10 @@ test-control: zahradnice-headless
 test-params: zahradnice-headless zahradnice
 	@python3 tests/params.py ./zahradnice-headless ./zahradnice
 
-# A trace must carry the thread count it was recorded at -- the derivation
-# depends on it. See tests/trace_threads.py.
+# A trace replays to the run it recorded, from either front end:
+# see tests/trace_replay.py.
 test-trace: zahradnice-headless zahradnice
-	@python3 tests/trace_threads.py ./zahradnice-headless ./zahradnice
+	@python3 tests/trace_replay.py ./zahradnice-headless ./zahradnice
 
 # No shipped rule may be statically unfireable: a `&` or `%` whose context
 # pair is unset can never match, and the engine says nothing about it.
@@ -185,7 +185,7 @@ test-dumps: zahradnice-headless
 	  elif [ -d "programs/$$prog" ]; then cfg="programs/$$prog/index.cfg"; \
 	  else cfg="programs/$$prog.cfg"; fi; \
 	  seed=1; [ -f "$$base.seed" ] && seed=$$(cat "$$base.seed"); \
-	  ./zahradnice-headless "$$cfg" --seed "$$seed" --threads 4 \
+	  ./zahradnice-headless "$$cfg" --seed "$$seed" \
 	    --input "@$$t" --dump-screen -.txt 2>/dev/null > $$tmp; \
 	  if diff -u "$$base.expected" $$tmp >/dev/null; then \
 	    echo "PASS $$base"; pass=$$((pass+1)); \
@@ -207,7 +207,7 @@ update-tests: zahradnice-headless
 	  elif [ -d "programs/$$prog" ]; then cfg="programs/$$prog/index.cfg"; \
 	  else cfg="programs/$$prog.cfg"; fi; \
 	  seed=1; [ -f "$$base.seed" ] && seed=$$(cat "$$base.seed"); \
-	  ./zahradnice-headless "$$cfg" --seed "$$seed" --threads 4 \
+	  ./zahradnice-headless "$$cfg" --seed "$$seed" \
 	    --input "@$$t" --dump-screen -.txt 2>/dev/null > "$$base.expected"; \
 	  echo "wrote $$base.expected"; \
 	done

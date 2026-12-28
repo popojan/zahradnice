@@ -26,10 +26,10 @@ ANT = '↑→↓←⇑⇒⇓⇐'
 failures = []
 
 
-def run(binary, prog, keys, threads=1, seed=1, trace=None):
+def run(binary, prog, keys, seed=1, trace=None):
     """Run one script. Returns (applied_events, screen_without_status)."""
     cmd = [binary, prog, '--screen', '24,80', '--seed', str(seed),
-           '--threads', str(threads), '--input', keys, '--dump-screen', '-.txt']
+           '--input', keys, '--dump-screen', '-.txt']
     if trace:
         cmd += ['--trace', trace]
     p = subprocess.run(cmd, capture_output=True, text=True, cwd=REPO)

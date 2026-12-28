@@ -21,7 +21,7 @@ The engine runs without a terminal; you can drive and observe everything yoursel
 2. **Run one-shot**: `./zahradnice --headless --seed 42 --input "TTTTaTT" prog.cfg` — one byte per event; keypress and timing triggers are fed uniformly (a byte `T` fires trigger `T` whether or not `#timing` declares it; `#timing` matters for live-mode auto-firing). `~` in the input string means SPACE. `--input @file` reads a whitespace-stripped script.
 3. **Read the final screen** from stdout (`--dump-screen -` is the headless default; `-.txt` forces plain text), or `--max-steps N` to stop mid-run.
 4. **Record what happened**: add `--trace t.log` (every applied rule: step, lhs, per-lhs rule idx, anchor row/col, source line, head) and `--stats s.txt` (per-rule applied/applicable/considered — surfaces never-firing and lottery-loser rules at a glance). See `TRACING.md`.
-5. **Determinism**: `--seed N` + `#threads 1` (or `--trace`, which forces single-thread) makes runs bit-reproducible. `--screen R,C` pins geometry (playfield is rows 1..R−1 × C cols; row 0 is the status line).
+5. **Determinism**: `--seed N` makes runs bit-reproducible. `--screen R,C` pins geometry (playfield is rows 1..R−1 × C cols; row 0 is the status line).
 
 Live-mode notes when a human does run it: programs load **unpaused** (SPACE only works if wired to `#control <c> pause`); F12 dumps `screenshot_*.txt/.ansi`; ESC always exits.
 

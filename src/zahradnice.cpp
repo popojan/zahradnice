@@ -34,12 +34,12 @@ static std::wstring current_help_text = L"";
 // Render statusline with template substitution. The template is the
 // *inherited* one (a program with no `#!` keeps its caller's caption), which
 // is the one thing this path does differently; the substitution is shared.
-static std::wstring render_statusline(int score, int steps, int batches, int moves, int parallel_pct) {
+static std::wstring render_statusline(int score, int steps, int moves) {
     return zg::substitute_status_vars(
         active_statusline_template.empty()
             ? std::wstring(zg::kDefaultStatusTemplate)
             : active_statusline_template,
-        score, steps, batches, moves, parallel_pct, current_help_text);
+        score, steps, moves, current_help_text);
 }
 
 // Take a screenshot of the current terminal content to a text file.
@@ -363,12 +363,11 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         }
         after_header = std::ftell(f);
     }
-    // v3 added apply_step, which delimits a multi-rule step; without it a
-    // multithreaded run cannot be reconstructed at all, so older traces are
-    // re-recorded rather than carried.
-    if (trace_version != 3) {
-        std::cerr << "Trace is v" << trace_version
-                  << "; this build reads v3. Re-record it." << std::endl;
+    // v3 differs only in recording a thread count and a batch column; its
+    // single-threaded traces mean the same as v4.
+    if ((trace_version != 3 && trace_version != 4) || rec_threads != 1) {
+        std::cerr << "Cannot replay a v" << trace_version << " trace with threads="
+                  << rec_threads << "; this build reads v4, and v3 at one thread." << std::endl;
         std::fclose(f);
         return 1;
     }
@@ -464,13 +463,10 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         std::snprintf(fn, sizeof(fn), "snapshot_step%llu", (unsigned long long)step);
         std::string base(fn);
         if (headless) {
-            auto [par, tot] = w.getThreadingStats();
-            int parallel_pct = tot > 0 ? (100 * par / tot) : -1;
             std::wstring line = cur_cfg
                 ? zg::format_status_line(*cur_cfg, score_live,
                                          static_cast<int>(events_processed),
-                                         static_cast<int>(w.get_batch_step()),
-                                         0, parallel_pct, last_lhsa, rec_cols)
+                                         0, last_lhsa, rec_cols)
                 : std::wstring();
             headless_display.set_status(line);
             headless_display.dump_text(base + ".txt");
@@ -488,9 +484,6 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         w.dump_memory(mfp, step);
         std::fclose(mfp);
     };
-    uint64_t cur_batch = 0;      // apply_step of the batch being replayed
-    int pending_score = 0;       // score the current batch ends on
-    bool have_pending = false;
     std::set<uint64_t> snapshot_pending(snapshot_steps.begin(), snapshot_steps.end());
     std::set<uint64_t> memsnap_pending(mem_snapshot_steps.begin(), mem_snapshot_steps.end());
 
@@ -500,8 +493,6 @@ static int run_replay(const std::string &replay_path, int delay_ms,
     // format_status_line via the headless dump path.
     auto render_status = [&](const char *phase) {
         if (headless || !cur_cfg) return;
-        auto [par, tot] = w.getThreadingStats();
-        int parallel_pct = tot > 0 ? (100 * par / tot) : -1;
 
         std::wstring tag;
         if (paused) tag = L"[PAUSED] ";
@@ -518,8 +509,7 @@ static int run_replay(const std::string &replay_path, int delay_ms,
 
         std::wstring line = zg::format_status_line(*cur_cfg, score_live,
                                                    static_cast<int>(events_processed),
-                                                   static_cast<int>(w.get_batch_step()),
-                                                   0, parallel_pct, rhs, rec_cols);
+                                                   0, rhs, rec_cols);
         std::wstring blank(rec_cols, L' ');
         mvaddwstr(rep_off_row, rep_off_col, blank.c_str());
         mvaddwstr(rep_off_row, rep_off_col, line.c_str());
@@ -577,10 +567,6 @@ static int run_replay(const std::string &replay_path, int delay_ms,
                 Grammar2D cfg;
                 cfg.param_overrides = param_overrides;
                 if (!cfg.loadFromFile(p)) continue;
-                // Replay at the count the run was recorded at: it decides how
-                // many rules may co-fire, so it is part of the derivation.
-                // Pre-`# threads` traces are single-threaded by construction.
-                cfg.thread_count = rec_threads;
                 program_cache.emplace(p, std::move(cfg));
             }
             cur_cfg = &program_cache.at(p);
@@ -630,7 +616,6 @@ static int run_replay(const std::string &replay_path, int delay_ms,
             char *co_s = strtok_r(nullptr, "\t", &saveptr); // co
             strtok_r(nullptr, "\t", &saveptr);          // src_line (v2)
             char *head_s = strtok_r(nullptr, "\t", &saveptr); // head
-            char *batch_s = strtok_r(nullptr, "\t", &saveptr); // apply_step (v3)
             if (!trig_s) continue;
             int rec_score = sc ? std::atoi(sc) : score_seen;
             score_seen = rec_score;
@@ -640,33 +625,12 @@ static int run_replay(const std::string &replay_path, int delay_ms,
             int got = std::mbtowc(&trig, trig_s, MB_CUR_MAX);
             if (got < 1) trig = static_cast<unsigned char>(trig_s[0]);
 
-            // Consecutive lines sharing an apply_step are one multi-rule step:
-            // the engine took a single trigger and applied them together. Feed
-            // the trigger once per batch and let the live step reproduce the
-            // whole batch, rather than feeding it once per rule -- which is
-            // what made a multithreaded trace diverge at its first batch.
-            uint64_t rec_batch = batch_s ? std::strtoull(batch_s, nullptr, 10) : 0;
-            bool new_batch = (rec_batch != cur_batch);
             Grammar2D::Rule rule_dummy = {};
-            std::vector<wchar_t> sounds_dummy;
-            if (new_batch) {
-                // The previous batch is complete; its last line carried the
-                // score the live engine should now be showing.
-                if (!diverged_at && have_pending && pending_score != score_live) {
-                    diverged_at = events_processed;
-                    std::cerr << "Replay diverged at step " << cur_batch
-                              << ": recorded score=" << pending_score
-                              << "; live score=" << score_live << std::endl;
-                }
-                cur_batch = rec_batch;
-                if (src_ch == 'm' && ro_s && co_s)
-                    w.step_at(trig, std::atoi(ro_s), std::atoi(co_s), score_live, &rule_dummy, src_ch);
-                else
-                    w.stepMultithreaded(trig, score_live, &rule_dummy, &sounds_dummy, src_ch);
-                last_lhsa = rule_dummy.lhsa;
-            }
-            have_pending = true;
-            pending_score = rec_score;
+            if (src_ch == 'm' && ro_s && co_s)
+                w.step_at(trig, std::atoi(ro_s), std::atoi(co_s), score_live, &rule_dummy, src_ch);
+            else
+                w.step(trig, score_live, &rule_dummy, src_ch);
+            last_lhsa = rule_dummy.lhsa;
             ++events_processed;
             if (max_steps > 0 && events_processed >= max_steps) {
                 aborted = true;
@@ -692,7 +656,7 @@ static int run_replay(const std::string &replay_path, int delay_ms,
 
             // Internal divergence test: compare live rule head + score to recording.
             // First divergence is sticky — captured for status display.
-            if (!diverged_at && head_s && new_batch) {
+            if (!diverged_at && head_s) {
                 std::string rec_head = head_s;
                 // wstring → string for comparison (assume ASCII rule heads;
                 // non-ASCII chars compared by raw mbstowcs roundtrip would also work)
@@ -703,10 +667,7 @@ static int run_replay(const std::string &replay_path, int delay_ms,
                     int n = std::wctomb(mb, wc);
                     if (n > 0) live_head.append(mb, n);
                 }
-                // Head only: dbgrule carries the batch's *first* selected rule,
-                // and the score is not comparable until the batch is complete
-                // -- it is checked against the batch's last line above.
-                if (rec_head != live_head) {
+                if (rec_head != live_head || rec_score != score_live) {
                     diverged_at = events_processed;
                     div_rec_head = rec_head;
                     div_live_head = live_head;
@@ -751,13 +712,10 @@ static int run_replay(const std::string &replay_path, int delay_ms,
     }
 
     if (headless && !dump_screen_path.empty()) {
-        auto [par, tot] = w.getThreadingStats();
-        int parallel_pct = tot > 0 ? (100 * par / tot) : -1;
         std::wstring line = cur_cfg
             ? zg::format_status_line(*cur_cfg, score_live,
                                      static_cast<int>(events_processed),
-                                     static_cast<int>(w.get_batch_step()),
-                                     0, parallel_pct, last_lhsa, rec_cols)
+                                     0, last_lhsa, rec_cols)
             : std::wstring();
         headless_display.set_status(line);
         zg::dump_screen_by_ext(headless_display, dump_screen_path);
@@ -774,7 +732,6 @@ int main(int argc, char *argv[]) {
     std::string config(".");
     std::string trace_path, stats_path, replay_path;
     int seed = 0;
-    int max_threads = 0;
     int replay_delay = 0;
     int screen_rows = 0, screen_cols = 0;
     std::vector<uint64_t> snapshot_steps;
@@ -804,8 +761,7 @@ int main(int argc, char *argv[]) {
                 "Usage: ./zahradnice [program] [options]\n"
                 "  program              Program path (default: current directory)\n"
                 "  --seed N             Random seed (default: time-based)\n"
-                "  --max-threads N      Worker threads (default: hardware cores)\n"
-                "  --trace PATH         Write event trace (forces single-thread)\n"
+                "  --trace PATH         Write event trace\n"
                 "  --stats PATH         Write per-rule stats summary\n"
                 "  --replay PATH        Replay a recorded trace; ignores other options\n"
                 "  --replay-delay MS    Delay between replay events (default 0)\n"
@@ -823,7 +779,6 @@ int main(int argc, char *argv[]) {
                 "                       force the format. Default in --headless mode is `-`.\n";
             return 0;
         } else if (a == "--seed") { if (!needs_value(i)) return 1; seed = std::atoi(argv[++i]); }
-        else if (a == "--max-threads") { if (!needs_value(i)) return 1; max_threads = std::atoi(argv[++i]); }
         else if (a == "--trace") { if (!needs_value(i)) return 1; trace_path = argv[++i]; }
         else if (a == "--stats") { if (!needs_value(i)) return 1; stats_path = argv[++i]; }
         else if (a == "--param") {
@@ -970,9 +925,6 @@ int main(int argc, char *argv[]) {
     // of them to the same thing. To parameterize a child, run the child.
     const std::string initial_config = config;
 
-    // Initialize global thread pool with command-line specified max threads
-    Derivation::initializeGlobalThreadPool(max_threads);
-
     // Open instrumentation log files (no-op if flags unset)
     FILE* trace_fp = nullptr;
     FILE* stats_fp = nullptr;
@@ -983,7 +935,6 @@ int main(int argc, char *argv[]) {
     if (!stats_path.empty()) {
         stats_fp = std::fopen(stats_path.c_str(), "w");
     }
-    bool trace_active = (trace_fp != nullptr);
 
     if (Mix_OpenAudio(44100, MIX_DEFAULT_FORMAT, 2, 1024) < 0) {
         //cannot initialize sounds
@@ -1048,10 +999,9 @@ int main(int argc, char *argv[]) {
 
     // Trace header: tool version, seed, viewport dimensions (constrained or actual)
     if (trace_fp) {
-        fprintf(trace_fp, "# zahradnice-trace v2\n");
+        fprintf(trace_fp, "# zahradnice-trace v4\n");
         fprintf(trace_fp, "# seed=%d\n", actual_seed);
         fprintf(trace_fp, "# screen=%d,%d\n", eff_row, eff_col);
-        fprintf(trace_fp, "# threads=1\n");  // see the thread-count pin below
         // Only the overrides: this header is written before any program is
         // loaded, and an interactive session may visit several. The resolved
         // per-program vector is in the headless trace, which is what the
@@ -1115,21 +1065,6 @@ int main(int argc, char *argv[]) {
                 break;
             }
 
-            // Auto-detect thread count if not set. Recording a trace pins it
-            // to 1 -- unconditionally, so the `# threads=1` written into the
-            // header is true even of a program that asks for more. An
-            // interactive session may visit several programs, so a per-program
-            // count could not be honestly recorded in a header written once.
-            // To record a multithreaded run faithfully, use
-            // `zahradnice-headless --threads N --trace`, which resolves the
-            // count before writing its header.
-            if (trace_active) {
-                cfg.thread_count = 1;
-            } else if (cfg.thread_count == 0) {
-                cfg.thread_count = std::thread::hardware_concurrency();
-                if (cfg.thread_count == 0) cfg.thread_count = 1; // fallback
-            }
-
             // Get program directory for sound path resolution
             std::string program_dir = ".";
             size_t last_slash = config.find_last_of("/");
@@ -1188,19 +1123,9 @@ int main(int argc, char *argv[]) {
             // print status using template system (row 0 of the centred viewport)
             clear_status(off_row, off_col, col);
 
-            // Get threading stats
-            auto [parallel, total] = w.getThreadingStats();
-            int parallel_pct = total > 0 ? (100 * parallel / total) : -1;
-
             // Render left part (template content)
-            // `{steps}` is applied rules, as it has always been: a parallel
-            // step that landed four rules counts four. It is the measure that
-            // does not move with the thread count, and matches the trace's
-            // step column and `--max-steps`. `{batches}` counts steps proper --
-            // one per trigger event that applied anything. Equal at #threads 1.
             std::wstring left_content = render_statusline(
-                score, static_cast<int>(w.get_event_step()),
-                static_cast<int>(w.get_batch_step()), moves, parallel_pct);
+                score, static_cast<int>(w.get_event_step()), moves);
 
             // Render right part (rule display)
             std::wstring lhsa_truncated = rule.lhsa;
@@ -1362,13 +1287,9 @@ int main(int argc, char *argv[]) {
             {
                 rule.sound = 0;
                 std::vector<wchar_t> applied_sounds;
-                if (placed) {
-                    success = w.step_at(wch, click.r, click.c, score, &rule, 'm');
-                    if (success && rule.sound != 0) applied_sounds.push_back(rule.sound);
-                } else {
-                    success = w.stepMultithreaded(wch, score, &rule, &applied_sounds,
-                                                  user_input ? 'k' : 't');
-                }
+                success = placed ? w.step_at(wch, click.r, click.c, score, &rule, 'm')
+                                 : w.step(wch, score, &rule, user_input ? 'k' : 't');
+                if (success && rule.sound != 0) applied_sounds.push_back(rule.sound);
                 if (success) {
                     touch_frame();
                     // Increment moves counter only for successful user input

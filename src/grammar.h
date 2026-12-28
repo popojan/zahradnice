@@ -5,13 +5,7 @@
 #include <string>
 #include <vector>
 #include <cstdint>
-#include <thread>
-#include <mutex>
-#include <condition_variable>
 #include <atomic>
-#include <future>
-#include <queue>
-#include <functional>
 #include <memory>
 #include <set>
 #include <map>
@@ -27,22 +21,6 @@ struct hash_pair final {
         hash ^= std::hash<TSecond>{}(p.second);
         return std::hash<uintmax_t>{}(hash);
     }
-};
-
-class ThreadPool {
-public:
-    ThreadPool(size_t threads);
-    ~ThreadPool();
-
-    template<class F, class... Args>
-    auto enqueue(F&& f, Args&&... args) -> std::future<typename std::result_of<F(Args...)>::type>;
-
-private:
-    std::vector<std::thread> workers;
-    std::queue<std::function<void()>> tasks;
-    std::mutex queue_mutex;
-    std::condition_variable condition;
-    bool stop;
 };
 
 class Grammar2D {
@@ -135,9 +113,6 @@ public:
     // Program paths (parsed from dictionary)
     std::unordered_map<wchar_t, std::string> program_paths;
 
-    // Multithreading configuration
-    int thread_count = 1;
-
     // Parameters. `#parameter NAME VALUE` declares a default; `{NAME}` in a
     // directive's arguments or in a rule header's score/weight tail is replaced
     // while the file is assembled. Substitution runs *during* include splicing,
@@ -210,13 +185,6 @@ private:
 };
 
 
-struct RuleApplication {
-    std::pair<int, int> position;
-    const Grammar2D::Rule *rule;   // into Derivation::g, which outlives the step
-    size_t rule_index;
-    double weight;
-};
-
 // Per-cell match outcome reported during an "explain mode" dry-run
 // (apply_impl<true> with a non-null probe sink). One probe per LHS-
 // region body cell evaluated, in body order.
@@ -232,15 +200,6 @@ struct CellProbe {
 // Sink invoked once per probed cell. Engine ignores when null
 // (default behaviour: early-exit on first mismatch).
 using ProbeSink = void (*)(const CellProbe&, void*);
-
-struct ScreenArea {
-    int min_row, max_row, min_col, max_col;
-
-    bool overlaps(const ScreenArea& other) const {
-        return !(max_row < other.min_row || min_row > other.max_row ||
-                 max_col < other.min_col || min_col > other.max_col);
-    }
-};
 
 struct RuleStats {
     uint32_t considered = 0;
@@ -283,10 +242,6 @@ public:
     // take part: a trigger with a place, which is what a mouse event is.
     bool step_at(wchar_t key, int r, int c, int &score, Grammar2D::Rule *dbgrule, char src);
 
-    ScreenArea calculateRuleArea(int ro, int co, const Grammar2D::Rule &rule);
-
-    std::vector<RuleApplication> gatherApplicableRules(wchar_t key);
-
     // Anchor characters a trigger key can rewrite. Depends only on the
     // grammar, so it is computed once per key instead of by walking every
     // rule on every step.
@@ -309,9 +264,6 @@ public:
     const std::vector<uint32_t>* candidates(wchar_t anchor, wchar_t key,
                                            int pr, int pc);
 
-    bool stepMultithreaded(wchar_t key, int &score, Grammar2D::Rule *dbgrule,
-                           std::vector<wchar_t> *sounds = nullptr, char src = 0);
-
     // Instrumentation — only active when files are set; zero cost when off.
     void set_trace_file(FILE* fp) { trace_fp = fp; }
     void set_stats_file(FILE* fp) { stats_fp = fp; }
@@ -332,7 +284,6 @@ public:
     // Header comment carries the step for the snapshot.
     void dump_memory(FILE *fp, uint64_t step) const;
     uint64_t get_event_step() const { return event_step; }
-    uint64_t get_batch_step() const { return batch_step; }
     // Trajectory replay: force-execute a previously-recorded apply.
     bool apply_recorded(wchar_t lhs, size_t idx, int ro, int co);
     // Set the output backend. nullptr = no rendering (engine state still
@@ -347,10 +298,6 @@ public:
     int get_offset_col() const { return offset_col; }
     int get_viewport_rows() const { return row; }
     int get_viewport_cols() const { return col; }
-
-    std::pair<int, int> getThreadingStats();
-
-    static void initializeGlobalThreadPool(int max_threads = 0);
 
     void restart();
 
@@ -423,32 +370,19 @@ private:
     int effective_max_col;
     std::unordered_map<std::pair<char, char>, int, hash_pair> colors;
 
-    // Thread safety for screen operations
-    static std::mutex screen_mutex;
-
-    // Global thread pool for rule application (shared across all programs)
-    static std::unique_ptr<ThreadPool> global_thread_pool;
-
     // Instrumentation state
     FILE* trace_fp = nullptr;
     FILE* stats_fp = nullptr;
     std::unordered_map<uint64_t, RuleStats> stats;
-    // Two counters, deliberately different. `event_step` counts applied
-    // *rules*: for a confluent program the total is the same however many
-    // threads ran it, which is what makes it a comparable measure. It cannot
-    // therefore delimit a multi-rule step, so `batch_step` counts *steps* --
-    // one per trigger event that applied anything, whatever the batch size.
-    // Consecutive trace lines sharing a batch_step are one batch, which is
-    // what lets replay feed the trigger once and expect N rules.
+    // Applied rules: the trace's step column, {steps} and --max-steps.
     uint64_t event_step = 0;
-    uint64_t batch_step = 0;
 
     inline uint64_t stats_key(wchar_t lhs, size_t idx) const {
         return (static_cast<uint64_t>(static_cast<uint32_t>(lhs)) << 32) | static_cast<uint32_t>(idx);
     }
     void log_apply(int score, char src, wchar_t trig, wchar_t lhs, size_t idx, int ro, int co);
     // Emit `cellwrite` event for a watched (r,c). Called from apply_impl<false>
-    // immediately after the screen + memory write completes (under screen_mutex).
+    // immediately after the screen + memory write completes.
     void log_cellwrite(uint64_t step, int r, int c,
                        wchar_t old_char, wchar_t new_char,
                        bool is_transient,
