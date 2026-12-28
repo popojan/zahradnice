@@ -176,7 +176,7 @@ Steps and drawing are separate. A change waits up to 16 ms before it reaches the
 
 ### Mouse
 
-`#mouse <event> <char>` — makes a mouse event fire `<char>` as a trigger *at the pointer*. Events: `left`, `middle`, `right` (presses), `drag` (moving with the left button held), `wheelup`, `wheeldown`.
+`#mouse <event> <char>` — makes a mouse event fire `<char>` as a trigger *at the pointer*. Events: `left`, `middle`, `right` (presses), `drag` and `rightdrag` (moving with that button held), `wheelup`, `wheeldown`.
 
 A key asks for one matching rule anywhere; a mouse event asks for one matching rule **here**: the same rules, weights and single random draw, but only anchors inside the `#grid` tile under the pointer take part. If none matches, nothing happens. The mouse writes nothing itself, so the shape of a brush is the shape of a rule body:
 

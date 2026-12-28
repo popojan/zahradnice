@@ -126,7 +126,7 @@ public:
     std::unordered_set<wchar_t> transient_chars;
 
     // `#mouse <event> <char>`: the trigger a mouse event fires where it
-    // points. Events: left middle right drag wheelup wheeldown.
+    // points. Events: left middle right drag rightdrag wheelup wheeldown.
     std::map<std::string, wchar_t> mouse;
 
     // Sound paths (parsed from dictionary)

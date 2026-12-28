@@ -233,7 +233,7 @@ public:
     // Ask the terminal only for what the program wires: a terminal that
     // reports the mouse stops selecting text with it.
     void listen(const std::map<std::string, wchar_t> &wired) {
-        const bool drag = wired.count("drag") > 0;
+        const bool drag = wired.count("drag") || wired.count("rightdrag");
         mousemask(wired.empty() ? 0 : ALL_MOUSE_EVENTS | REPORT_MOUSE_POSITION, nullptr);
         mouseinterval(0);           // press and release as they happen, no click guessing
         if (drag != dragging) {     // motion while a button is held; curses never asks for it
@@ -241,19 +241,26 @@ public:
             std::fflush(stdout);
         }
         dragging = drag;
-        down = false;
+        held = nullptr;
     }
 
     void read(const std::map<std::string, wchar_t> &wired, const Grammar2D &g,
               int off_row, int off_col, std::deque<Placed> &out) {
+        // One KEY_MOUSE may stand for several events (a press and the move after it).
         MEVENT e;
-        if (getmouse(&e) != OK) return;
+        while (getmouse(&e) == OK) take(e, wired, g, off_row, off_col, out);
+    }
+
+private:
+    void take(const MEVENT &e, const std::map<std::string, wchar_t> &wired, const Grammar2D &g,
+              int off_row, int off_col, std::deque<Placed> &out) {
         const int r = e.y - off_row, c = e.x - off_col;
         auto emit = [&](const char *event, int rr, int cc) {
             auto it = wired.find(event);
             if (it != wired.end()) out.push_back({it->second, rr, cc});
         };
-        if (e.bstate & BUTTON1_PRESSED) { emit("left", r, c); down = true; }
+        if (e.bstate & BUTTON1_PRESSED) { emit("left", r, c); held = "drag"; }
+        else if (e.bstate & BUTTON3_PRESSED) { emit("right", r, c); held = "rightdrag"; }
         else if (e.bstate & REPORT_MOUSE_POSITION) {
             // A quick drag reports only some cells: walk the line between,
             // one event per #grid tile entered.
@@ -262,24 +269,23 @@ public:
                 return std::make_pair((rr - 1) / g.grid_height, cc / g.grid_width);
             };
             auto prev = tile(last_r, last_c);
-            for (int i = 1; down && i <= steps; ++i) {
+            for (int i = 1; held && i <= steps; ++i) {
                 int rr = last_r + static_cast<int>(std::lround(double(r - last_r) * i / steps));
                 int cc = last_c + static_cast<int>(std::lround(double(c - last_c) * i / steps));
-                if (tile(rr, cc) != prev) emit("drag", rr, cc);
+                if (tile(rr, cc) != prev) emit(held, rr, cc);
                 prev = tile(rr, cc);
             }
         }
-        if (e.bstate & BUTTON1_RELEASED) down = false;
+        if (e.bstate & (BUTTON1_RELEASED | BUTTON3_RELEASED)) held = nullptr;
         if (e.bstate & BUTTON2_PRESSED) emit("middle", r, c);
-        if (e.bstate & BUTTON3_PRESSED) emit("right", r, c);
         if (e.bstate & BUTTON4_PRESSED) emit("wheelup", r, c);
         if (e.bstate & BUTTON5_PRESSED) emit("wheeldown", r, c);
         last_r = r;
         last_c = c;
     }
 
-private:
-    bool dragging = false, down = false;
+    bool dragging = false;
+    const char *held = nullptr;     // the event a move means now, if a button is down
     int last_r = 0, last_c = 0;
 };
 

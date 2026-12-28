@@ -331,7 +331,7 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
                             size_t sp = args.find(L' ');
                             std::string event(args.begin(), args.begin() + std::min(sp, args.size()));
                             static const std::set<std::string> known = {
-                                "left", "middle", "right", "drag", "wheelup", "wheeldown"};
+                                "left", "middle", "right", "drag", "rightdrag", "wheelup", "wheeldown"};
                             if (sp == std::wstring::npos || sp + 1 >= args.size() || !known.count(event)) {
                                 load_error = fname + ": bad #mouse directive: " + event;
                                 std::cerr << load_error << std::endl;

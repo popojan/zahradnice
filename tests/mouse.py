@@ -98,6 +98,25 @@ with tempfile.TemporaryDirectory() as d:
     got = applies(trace)
     check('drag-is-a-line', [g[1:3] for g in got] == want and all(g[0] == 'm' for g in got), got)
 
+    # strokes sent whole, on either button: curses may bundle their events
+    with open(prog, 'w') as f:
+        f.write(FIELD % '#mouse right c\n#mouse rightdrag c\n' + "==.bA20\n==.cC20\n@@@\n")
+    child = Child(CURSES, [prog, '--seed', '1', '--trace', trace])
+    try:
+        time.sleep(0.7)
+        for button in (0, 2):
+            for r in (3, 5, 7):
+                r += button
+                child.press(at(button, r, 10) + at(32 + button, r, 14) + at(button, r, 14, 'm'))
+                time.sleep(0.05)
+        time.sleep(0.4)
+    finally:
+        child.stop()
+    want = [(r, c, g) for g, rows in (('A', (3, 5, 7)), ('C', (5, 7, 9))) for r in rows
+            for c in range(10, 15) if not (g == 'C' and r in (5, 7))]
+    got = [g[1:] for g in applies(trace)]
+    check('whole-strokes-both-buttons', got == want, got)
+
     # g starts a chain of immediate rewrites in one cell; 1..8 are never settled
     chain = ''.join('==%sT%s20\n@@@\n' % p for p in zip('12345678', '23456789'))
     with open(prog, 'w') as f:
