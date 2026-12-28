@@ -48,6 +48,7 @@ int main(int argc, char* argv[]) {
                 "                            reproducible across machines\n"
                 "  --dump-screen PATH        write final screen (default `-` = stdout)\n"
                 "                            `-.ansi`/`-.txt` force stdout format\n"
+                "  --scan                    match by full rescan, the slow reference\n"
                 "  --trace PATH              write event trace\n"
                 "  --stats PATH              write per-rule stats summary\n"
                 "  --param NAME=VALUE        override a #parameter (repeatable)\n";
@@ -55,6 +56,7 @@ int main(int argc, char* argv[]) {
         }
         else if (a == "--input")       { if (!need(i)) return 1; opts.input_arg = argv[++i]; }
         else if (a == "--stream")      { opts.stream = true; }
+        else if (a == "--scan")        { opts.scan = true; }
         else if (a == "--until")       { if (!need(i)) return 1; opts.until_chars = argv[++i]; }
         else if (a == "--seed")        { if (!need(i)) return 1; opts.seed = std::atoi(argv[++i]); }
         else if (a == "--max-steps")   { if (!need(i)) return 1; opts.max_steps = std::strtoull(argv[++i], nullptr, 10); }

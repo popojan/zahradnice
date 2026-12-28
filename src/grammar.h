@@ -210,7 +210,7 @@ private:
 
 struct RuleApplication {
     std::pair<int, int> position;
-    Grammar2D::Rule rule;
+    const Grammar2D::Rule *rule;   // into Derivation::g, which outlives the step
     size_t rule_index;
     double weight;
 };
@@ -309,6 +309,9 @@ public:
     // Instrumentation — only active when files are set; zero cost when off.
     void set_trace_file(FILE* fp) { trace_fp = fp; }
     void set_stats_file(FILE* fp) { stats_fp = fp; }
+    // Off = rescan the screen on every step. --stats always rescans: it
+    // counts the attempts the incremental matcher does not make.
+    void set_incremental(bool on) { incremental = on; active_valid = false; }
     // Watched cells: every write to (r,c) in this set emits a `cellwrite`
     // trace event (requires trace_fp). Empty = no per-cell tracing (default).
     void set_watch_cells(const std::unordered_set<std::pair<int,int>, hash_pair>& cells) {
@@ -382,6 +385,29 @@ private:
     std::unordered_map<wchar_t, std::unordered_set<wchar_t>> anchor_cache;
     std::unordered_map<uint64_t, RuleIndex> rule_index;
     std::vector<uint32_t> cand_;   // scratch, reused per position
+
+    // Incremental matcher: the applicable set per trigger, kept between steps
+    // and repaired only around written cells. Same candidates, same order,
+    // same RNG draws as the full scan -- see tests/matcher.py.
+    struct Active {
+        std::vector<std::pair<int, int>> offsets;  // LHS cells of the trigger's rules
+        std::vector<double> weight;                // per cell, applicable rules summed
+        std::vector<uint32_t> count;               // per cell, applicable rules
+        std::vector<double> tree;                  // Fenwick sums over weight
+        size_t live = 0;                           // cells with count > 0
+        uint32_t updates = 0;                      // since the tree was last rebuilt
+    };
+    bool incremental = false;
+    bool active_valid = false;
+    std::unordered_map<wchar_t, Active> active;
+    std::vector<int> dirty;                        // cells written since the last repair
+    std::vector<uint32_t> stamp;
+    uint32_t stamp_now = 0;
+    template<class F> void each_applicable(wchar_t key, int r, int c, F f);
+    void active_refresh(wchar_t key, Active &a, int cell);
+    void active_rebuild_tree(Active &a);
+    Active& active_for(wchar_t key);
+    bool step_incremental(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char src);
     int col, row;
     // Cached wrap calculation values
     bool clear_needed;

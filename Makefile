@@ -118,9 +118,13 @@ clean:
 TESTS := $(shell find tests -name '*.input' 2>/dev/null | sort)
 
 .PHONY: test test-dumps test-idle test-menu test-lint test-params test-trace \
-        test-control test-stream update-tests
+        test-control test-stream test-matcher update-tests
 
-test: test-dumps test-idle test-menu test-lint test-params test-trace test-control test-stream
+test: test-dumps test-idle test-menu test-lint test-params test-trace test-control test-stream test-matcher
+
+# The incremental matcher against the full scan, step by step.
+test-matcher: zahradnice-headless
+	@python3 tests/matcher.py ./zahradnice-headless
 
 # --stream reads trigger bytes as they arrive (closed loop); --until runs a
 # phase to quiescence from one byte. See tests/stream_input.py.

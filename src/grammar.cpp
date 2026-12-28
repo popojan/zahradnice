@@ -667,6 +667,7 @@ void Derivation::reset(const Grammar2D &g, int row, int col) {
     this->g = g;
     anchor_cache.clear();   // the grammar just changed
     rule_index.clear();
+    active_valid = false;
     if (this->row != row || this->col != col) {
         clear_needed = true;
         this->row = row;
@@ -723,6 +724,7 @@ Derivation::~Derivation() {
 }
 
 void Derivation::start(wchar_t param_key) {
+    active_valid = false;
     // Check for clear request (plain ^ marker)
     bool should_clear = false;
     size_t start_index = 0;
@@ -866,7 +868,151 @@ const Derivation::RuleIndex& Derivation::rules_for(wchar_t anchor, wchar_t key) 
     return rule_index.emplace(k, std::move(idx)).first->second;
 }
 
+// Applicable rules at one cell, in scan order.
+template<class F>
+void Derivation::each_applicable(wchar_t key, int r, int c, F f) {
+    wchar_t n = screen_chars[r * col + c];
+    auto res = g.R.find(n);
+    if (res == g.R.end()) return;
+    // A blank is an anchor only once something wrote it (x holds it).
+    if (n == L' ' && !x.count({r, c})) return;
+    for (uint32_t ri : *candidates(n, key, r, c)) {
+        const auto &rule = res->second[ri];
+        if (rule.probe_ch) {
+            wchar_t sc = screen_chars[wrap_row(r + rule.probe_dr) * col
+                                      + wrap_col(c + rule.probe_dc)];
+            if (sc == L' ') sc = L'~';
+            if (sc != rule.probe_ch) continue;
+        }
+        if (apply_impl<true>(r - rule.ro, c - rule.co, rule)) f(ri, rule);
+    }
+}
+
+void Derivation::active_refresh(wchar_t key, Active &a, int cell) {
+    double w = 0.0;
+    uint32_t n = 0;
+    each_applicable(key, cell / col, cell % col,
+                    [&](uint32_t, const Grammar2D::Rule &rule) { w += rule.weight; ++n; });
+    a.live += (n > 0) - (a.count[cell] > 0);
+    a.count[cell] = n;
+    double d = w - a.weight[cell];
+    if (d == 0.0) return;
+    a.weight[cell] = w;
+    ++a.updates;
+    for (size_t i = cell + 1; i < a.tree.size(); i += i & -i) a.tree[i] += d;
+}
+
+void Derivation::active_rebuild_tree(Active &a) {
+    std::fill(a.tree.begin(), a.tree.end(), 0.0);
+    for (size_t i = 1; i < a.tree.size(); ++i) {
+        a.tree[i] += a.weight[i - 1];
+        size_t up = i + (i & -i);
+        if (up < a.tree.size()) a.tree[up] += a.tree[i];
+    }
+    a.updates = 0;
+}
+
+Derivation::Active& Derivation::active_for(wchar_t key) {
+    if (!active_valid) {
+        active.clear();
+        dirty.clear();
+        stamp.assign(row * col, 0);
+        stamp_now = 0;
+        active_valid = true;
+    }
+    if (!dirty.empty()) {
+        std::sort(dirty.begin(), dirty.end());
+        dirty.erase(std::unique(dirty.begin(), dirty.end()), dirty.end());
+        for (auto &ka : active) {
+            Active &a = ka.second;
+            if (++stamp_now == 0) { std::fill(stamp.begin(), stamp.end(), 0); stamp_now = 1; }
+            auto touch = [&](int r, int c) {
+                int cell = r * col + c;
+                if (stamp[cell] == stamp_now) return;
+                stamp[cell] = stamp_now;
+                active_refresh(ka.first, a, cell);
+            };
+            for (int cell : dirty)
+                for (const auto &o : a.offsets) {
+                    int r = (cell / col - 1 - o.first) % effective_max_row;
+                    int c = (cell % col - o.second) % effective_max_col;
+                    touch((r < 0 ? r + effective_max_row : r) + 1,
+                          c < 0 ? c + effective_max_col : c);
+                }
+            // Cells past the last whole #grid tile read wrapped neighbours but
+            // are nobody's wrapped neighbour, so offsets never lead to them.
+            for (int r = 1; r < row; ++r)
+                for (int c = r > effective_max_row ? 0 : effective_max_col; c < col; ++c)
+                    touch(r, c);
+            if (a.updates > (1u << 20)) active_rebuild_tree(a);
+        }
+        dirty.clear();
+    }
+    auto it = active.find(key);
+    if (it != active.end()) return it->second;
+
+    Active &a = active[key];
+    std::set<std::pair<int, int>> offs{{0, 0}};
+    for (const auto &rr : g.R)
+        for (const auto &rule : rr.second) {
+            if (rule.key != key && rule.key != L'?') continue;
+            struct Ctx { const Grammar2D::Rule &rule; std::set<std::pair<int, int>> &offs; } ctx{rule, offs};
+            dry_run_explain(1, 0, rule, [](const CellProbe &p, void *v) {
+                auto *k = static_cast<Ctx*>(v);
+                k->offs.insert({p.body_r - k->rule.ro, p.body_c - k->rule.co});
+            }, &ctx);
+        }
+    a.offsets.assign(offs.begin(), offs.end());
+    a.weight.assign(row * col, 0.0);
+    a.count.assign(row * col, 0);
+    a.tree.assign(row * col + 1, 0.0);
+    for (int cell = 0; cell < row * col; ++cell) active_refresh(key, a, cell);
+    active_rebuild_tree(a);
+    return a;
+}
+
+bool Derivation::step_incremental(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char src) {
+    Active &a = active_for(key);
+    if (a.live == 0) return false;
+    const size_t n = a.tree.size() - 1;
+    double sumw = 0.0;
+    for (size_t i = n; i; i -= i & -i) sumw += a.tree[i];
+    double prob = static_cast<double>(random()) / RAND_MAX * sumw;
+
+    // First cell whose running sum reaches prob, as the scan would find it.
+    size_t pos = 0, top = 1;
+    while (top * 2 <= n) top *= 2;
+    double cum = 0.0;
+    for (size_t s = top; s; s >>= 1)
+        if (pos + s <= n && cum + a.tree[pos + s] < prob) { pos += s; cum += a.tree[pos]; }
+
+    // Rounding may land on a dead cell or past the end; take the nearest live one.
+    size_t cell = pos;
+    while (cell < n && !a.count[cell]) ++cell;
+    if (cell >= n) { cell = n - 1; while (!a.count[cell]) --cell; }
+
+    const int r = static_cast<int>(cell) / col, c = static_cast<int>(cell) % col;
+    const Grammar2D::Rule *pick = nullptr;
+    uint32_t pick_idx = 0;
+    bool done = false;
+    each_applicable(key, r, c, [&](uint32_t ri, const Grammar2D::Rule &rule) {
+        if (done) return;
+        pick = &rule; pick_idx = ri;
+        cum += rule.weight;
+        done = cum >= prob;
+    });
+    wchar_t lhs = screen_chars[cell];
+    apply_impl<false>(r - pick->rq, c - pick->cq, *pick);
+    *dbgrule = *pick;
+    score += pick->reward;
+    ++event_step;
+    ++batch_step;
+    if (trace_fp) log_apply(score, src, key, lhs, pick_idx, r, c);
+    return true;
+}
+
 bool Derivation::step(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char src) {
+    if (incremental && !stats_fp) return step_incremental(key, score, dbgrule, src);
     //random nonterminal instance
 
     //nonterminal alterable by rules from group key
@@ -944,6 +1090,7 @@ bool Derivation::step(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char sr
 }
 
 void Derivation::restart() {
+    active_valid = false;
     x.clear();
     if (display_) display_->clear();
     for (int r = 0; r < row; ++r) {
@@ -1079,6 +1226,7 @@ bool Derivation::apply_impl(int ro, int co, const Grammar2D::Rule &rule,
                     std::lock_guard<std::mutex> lock(screen_mutex);
                     auto loc = std::pair{wrapped_r, wrapped_c};
                     x[loc] = d.c;
+                    if (active_valid) dirty.push_back(wrapped_r * col + wrapped_c);
                 }
             }
         }
@@ -1168,6 +1316,19 @@ ScreenArea Derivation::calculateRuleArea(int ro, int co, const Grammar2D::Rule &
 std::vector<RuleApplication> Derivation::gatherApplicableRules(wchar_t key) {
     std::vector<RuleApplication> applicable_rules;
 
+    if (incremental && !stats_fp) {
+        Active &act = active_for(key);
+        if (act.live == 0) return applicable_rules;
+        for (int cell = 0; cell < row * col; ++cell) {
+            if (!act.count[cell]) continue;
+            const int r = cell / col, c = cell % col;
+            each_applicable(key, r, c, [&](uint32_t ri, const Grammar2D::Rule &rule) {
+                applicable_rules.push_back({{r, c}, &rule, ri, rule.weight});
+            });
+        }
+        return applicable_rules;
+    }
+
     const auto &a = anchors_for(key);
 
     std::vector<std::pair<int, int> > xx;
@@ -1195,7 +1356,7 @@ std::vector<RuleApplication> Derivation::gatherApplicableRules(wchar_t key) {
                 bool app = apply_impl<true>(nit->first - rule.ro, nit->second - rule.co, rule);
                 if (app) {
                     if (stats_fp) ++stats[stats_key(n, ri)].applicable_locs;
-                    applicable_rules.push_back({*nit, rule, ri, rule.weight});
+                    applicable_rules.push_back({*nit, &rule, ri, rule.weight});
                 }
             }
         }
@@ -1257,9 +1418,9 @@ bool Derivation::stepMultithreaded(wchar_t key, int &score, Grammar2D::Rule *dbg
 
         auto& selected = applicable_rules[selected_idx];
         ScreenArea area = calculateRuleArea(
-            selected.position.first - selected.rule.rq,
-            selected.position.second - selected.rule.cq,
-            selected.rule
+            selected.position.first - selected.rule->rq,
+            selected.position.second - selected.rule->cq,
+            *selected.rule
         );
 
         bool conflicts = false;
@@ -1274,7 +1435,7 @@ bool Derivation::stepMultithreaded(wchar_t key, int &score, Grammar2D::Rule *dbg
             selected_rules.push_back(selected);
             selected_areas.push_back(area);
             if (dbgrule && selected_rules.size() == 1) {
-                *dbgrule = selected.rule;
+                *dbgrule = *selected.rule;
             }
         }
 
@@ -1292,21 +1453,21 @@ bool Derivation::stepMultithreaded(wchar_t key, int &score, Grammar2D::Rule *dbg
 
     if (selected_rules.size() == 1) {
         bool applied = apply_impl<false>(
-            selected_rules[0].position.first - selected_rules[0].rule.rq,
-            selected_rules[0].position.second - selected_rules[0].rule.cq,
-            selected_rules[0].rule
+            selected_rules[0].position.first - selected_rules[0].rule->rq,
+            selected_rules[0].position.second - selected_rules[0].rule->cq,
+            *selected_rules[0].rule
         );
         if (applied) {
-            score += selected_rules[0].rule.reward;
-            if (stats_fp) ++stats[stats_key(selected_rules[0].rule.lhs, selected_rules[0].rule_index)].applied;
+            score += selected_rules[0].rule->reward;
+            if (stats_fp) ++stats[stats_key(selected_rules[0].rule->lhs, selected_rules[0].rule_index)].applied;
             ++event_step;
             ++batch_step;
             if (trace_fp) log_apply(score, src, key,
-                                    selected_rules[0].rule.lhs, selected_rules[0].rule_index,
+                                    selected_rules[0].rule->lhs, selected_rules[0].rule_index,
                                     selected_rules[0].position.first, selected_rules[0].position.second);
             // Collect sound from successfully applied rule
-            if (sounds && selected_rules[0].rule.sound != 0) {
-                sounds->push_back(selected_rules[0].rule.sound);
+            if (sounds && selected_rules[0].rule->sound != 0) {
+                sounds->push_back(selected_rules[0].rule->sound);
             }
         }
         return applied;
@@ -1317,24 +1478,24 @@ bool Derivation::stepMultithreaded(wchar_t key, int &score, Grammar2D::Rule *dbg
     std::vector<wchar_t> rule_sounds;
 
     for (const auto& app : selected_rules) {
-        rewards.push_back(app.rule.reward);
-        rule_sounds.push_back(app.rule.sound);
+        rewards.push_back(app.rule->reward);
+        rule_sounds.push_back(app.rule->sound);
         // Use global thread pool (limit tasks to program's thread_count preference)
         if (global_thread_pool && futures.size() < static_cast<size_t>(g.thread_count)) {
             futures.push_back(global_thread_pool->enqueue([this, app]() {
                 // Fine-grained locking - most processing happens in parallel
                 return apply_impl<false>(
-                    app.position.first - app.rule.rq,
-                    app.position.second - app.rule.cq,
-                    app.rule
+                    app.position.first - app.rule->rq,
+                    app.position.second - app.rule->cq,
+                    *app.rule
                 );
             }));
         } else {
             // If no global pool or exceeding program's thread preference, run sequentially
             bool applied = apply_impl<false>(
-                app.position.first - app.rule.rq,
-                app.position.second - app.rule.cq,
-                app.rule
+                app.position.first - app.rule->rq,
+                app.position.second - app.rule->cq,
+                *app.rule
             );
             // Create a resolved future for consistency
             std::promise<bool> promise;
@@ -1351,10 +1512,10 @@ bool Derivation::stepMultithreaded(wchar_t key, int &score, Grammar2D::Rule *dbg
             // counter advances on the first rule that lands and then holds.
             if (!any_applied) ++batch_step;
             any_applied = true;
-            if (stats_fp) ++stats[stats_key(selected_rules[i].rule.lhs, selected_rules[i].rule_index)].applied;
+            if (stats_fp) ++stats[stats_key(selected_rules[i].rule->lhs, selected_rules[i].rule_index)].applied;
             ++event_step;
             if (trace_fp) log_apply(score, src, key,
-                                    selected_rules[i].rule.lhs, selected_rules[i].rule_index,
+                                    selected_rules[i].rule->lhs, selected_rules[i].rule_index,
                                     selected_rules[i].position.first, selected_rules[i].position.second);
             // Collect sound from successfully applied rule
             if (sounds && rule_sounds[i] != 0) {

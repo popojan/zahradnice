@@ -669,6 +669,7 @@ int main(int argc, char *argv[]) {
     std::string trace_path, stats_path, replay_path;
     int seed = 0;
     int max_threads = 0;
+    bool fast = false;
     int replay_delay = 0;
     int screen_rows = 0, screen_cols = 0;
     std::vector<uint64_t> snapshot_steps;
@@ -699,6 +700,8 @@ int main(int argc, char *argv[]) {
                 "  program              Program path (default: current directory)\n"
                 "  --seed N             Random seed (default: time-based)\n"
                 "  --max-threads N      Worker threads (default: hardware cores)\n"
+                "  --fast               Incremental rule matching. Same rules, more of them per\n"
+                "                       second -- so more per tick of any other clock\n"
                 "  --trace PATH         Write event trace (forces single-thread)\n"
                 "  --stats PATH         Write per-rule stats summary\n"
                 "  --replay PATH        Replay a recorded trace; ignores other options\n"
@@ -718,6 +721,7 @@ int main(int argc, char *argv[]) {
             return 0;
         } else if (a == "--seed") { if (!needs_value(i)) return 1; seed = std::atoi(argv[++i]); }
         else if (a == "--max-threads") { if (!needs_value(i)) return 1; max_threads = std::atoi(argv[++i]); }
+        else if (a == "--fast") { fast = true; }
         else if (a == "--trace") { if (!needs_value(i)) return 1; trace_path = argv[++i]; }
         else if (a == "--stats") { if (!needs_value(i)) return 1; stats_path = argv[++i]; }
         else if (a == "--param") {
@@ -906,6 +910,7 @@ int main(int argc, char *argv[]) {
     Derivation w;
     CursesDisplay display;
     w.set_display(&display);
+    w.set_incremental(fast);
     w.set_trace_file(trace_fp);
     w.set_stats_file(stats_fp);
     if (!watch_cells.empty()) {

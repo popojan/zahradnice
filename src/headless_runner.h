@@ -20,6 +20,7 @@ struct HeadlessOptions {
     int rows = 24;
     int cols = 80;
     uint64_t max_steps = 0;
+    bool scan = false;         // rescan the screen every step (the reference matcher)
     int threads = 0;          // 0 = the program's own #threads / all cores
     std::map<std::string, std::string> params;  // --param NAME=VALUE overrides
     std::unordered_set<std::pair<int,int>, hash_pair> watch_cells;

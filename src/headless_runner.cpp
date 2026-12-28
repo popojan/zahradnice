@@ -96,6 +96,7 @@ int run_headless_input(const HeadlessOptions& opts) {
     HeadlessDisplay disp;
     disp.resize(opts.rows, opts.cols);
     w.set_display(&disp);
+    w.set_incremental(!opts.scan);
 
     FILE* trace_fp = nullptr;
     if (!opts.trace_path.empty()) {
