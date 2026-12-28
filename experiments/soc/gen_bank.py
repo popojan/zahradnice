@@ -57,7 +57,7 @@ A("#help bank: 1 fast/hot .. 5 slow/resistant, braille = dormant seeds"
 A("#threads 1")
 A("#control q quit")
 A("#timing l 3000")
-A("#timing T 0")
+A("#timing T 1")
 A("")
 A("# ground fill + a symmetric pinch of every rung")
 A("^.**")
