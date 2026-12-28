@@ -35,6 +35,7 @@ PETRI = "iiiii" + "TTTTeTTTTeoTTTTeTTTTepwfd" * 12
 # program, input, screen. Odd screens leave cells past the last #grid tile.
 CASES = [
     ("programs/petri.cfg", PETRI, "20,61"),
+    ("programs/chase.cfg", "T" * 3000, "25,41"),
     ("programs/ants.cfg", "T" * 600, "30,80"),
     ("programs/life-setup.cfg", "TTTTeTdTeTdTeTsTeTaTaTeTwTwTdTeTTf" + "T" * 400, "20,41"),
     ("programs/flowers.cfg", "TBMT" * 100, "24,80"),
