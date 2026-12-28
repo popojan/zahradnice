@@ -136,7 +136,7 @@ public:
     std::unordered_map<wchar_t, std::string> program_paths;
 
     // Multithreading configuration
-    int thread_count = 0;
+    int thread_count = 1;
 
     // Parameters. `#parameter NAME VALUE` declares a default; `{NAME}` in a
     // directive's arguments or in a rule header's score/weight tail is replaced
@@ -156,8 +156,6 @@ public:
 
     Grammar2D() {
         // No default dictionary entries needed - functions return same key/digit if not found
-        // Auto-detect thread count (0 = use all cores, 1 = single-threaded)
-        thread_count = 0;
     }
 
     bool _process(const std::vector<std::wstring> &lhs,

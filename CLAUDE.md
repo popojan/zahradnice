@@ -132,8 +132,8 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
   - `rules_for(anchor, key)` buckets a family by the character its probe pins, keeping rules that pin a different cell
     (or nothing) in `others`. Both lists are ascending and are merged, so candidates arrive in plain scan order —
     the derivation is byte-identical to the unindexed scan for a given seed. Measured 4–11x fewer dry-runs, 1.03–2.5x wall clock.
-- Threading helps when work is measured in applied rules rather than trigger events: 06-umeo is ~2.4x faster at 4 threads.
-  Feeding a fixed oversized trigger count hides this, because every trigger after the program settles still pays a full scan.
+- `#threads` defaults to 1. More is a dynamical parameter, not a speed-up: since incremental matching no program measured
+  runs faster with it, and busy ones run up to ~80x slower (the batch path lists every candidate).
 - Grid-based 2D transformation system with color support
 
 ## Special Files

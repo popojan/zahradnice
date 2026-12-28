@@ -247,7 +247,7 @@ This is what moving sprites need. A non-terminal walking across scenery must be 
 
 ### Threads
 
-`#threads <count>` — sets the number of rules that may be applied in parallel per step. `0` (default) means auto-detect from CPU count. `1` means single-threaded (one rule per step). `>1` allows up to `<count>` non-conflicting rules per step, but only for immediate timing triggers. See [Multi-rule execution](#multi-rule-execution).
+`#threads <count>` — sets the number of rules that may be applied in parallel per step. `1` (default) means one rule per step. `0` means auto-detect from CPU count, which makes the derivation depend on the machine. `>1` allows up to `<count>` non-conflicting rules per step, but only for immediate timing triggers. See [Multi-rule execution](#multi-rule-execution).
 
 ## Initial symbols
 
@@ -556,7 +556,7 @@ The direct consequence: a moving non-terminal that is *not* declared transient o
 `#threads <count>`:
 
 - `0` — auto-detect from `std::thread::hardware_concurrency()`, falling back to 1. Recording a trace (`--trace`) forces 1 for replay determinism.
-- `1` — single-threaded; one rule per step.
+- `1` (default) — single-threaded; one rule per step.
 - `>1` — multi-rule execution as described above, subject to the immediate-timing gate.
 
 A global thread pool is shared across all loaded programs (its size is set by `--max-threads`, defaulting to the hardware concurrency with a fallback of 4). Threading statistics (`{parallel}` template variable) accumulate over the lifetime of the engine process.

@@ -182,9 +182,9 @@ with tempfile.TemporaryDirectory() as d:
     # zahradnice.cpp and headless_main.cpp fill HeadlessOptions separately;
     # a field added to one is easy to forget in the other.
     # The two front ends are not compared screen-for-screen: the combined
-    # binary has no --threads, so cfg.thread_count auto-detects and multi-rule
-    # mode shuffles the applicable set, spending the RNG differently. What must
-    # hold is that the override reaches the weight here too.
+    # binary has no --threads, so a program asking for more than one runs
+    # differently there. What must hold is that the override reaches the
+    # weight here too.
     if os.path.exists(COMBINED):
         rc_c, err_c, s_c_def = run_combined(param)
         _, _, s_c_hi = run_combined(param, "--param", "W=100")
