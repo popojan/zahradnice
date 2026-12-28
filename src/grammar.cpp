@@ -249,7 +249,7 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
                             size_t space_pos = args.find(L' ');
                             if (space_pos != std::wstring::npos && space_pos > 0) {
                                 wchar_t timing_char = args[0];
-                                int interval = std::wcstol(args.c_str() + space_pos + 1, nullptr, 10);
+                                double interval = std::wcstod(args.c_str() + space_pos + 1, nullptr);
                                 timing_chars[timing_char] = interval;
                             }
                         } else if (keyword == L"grid") {

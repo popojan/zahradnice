@@ -46,10 +46,24 @@ with tempfile.TemporaryDirectory() as d:
     with open(trace, errors='replace') as f:
         n = collections.Counter(l.split('\t')[4] for l in f if l.startswith('apply\t'))
 
+# Faster than one tick per millisecond: the sleep in between is a whole one.
+with tempfile.TemporaryDirectory() as d:
+    prog, trace = os.path.join(d, 'p.cfg'), os.path.join(d, 't.trace')
+    with open(prog, 'w') as f:
+        f.write('#timing F 0.1\n^\n^xcc\n==xFx20\n@@@\n')
+    child = Child(binary, [prog, '--seed', '1', '--trace', trace])
+    try:
+        time.sleep(2.0)
+    finally:
+        child.stop()
+    with open(trace, errors='replace') as f:
+        n['F'] = sum(l.startswith('apply\t') for l in f)
+WANT['F'] = (15000, 21000)
+
 ok = True
 for clock, (lo, hi) in WANT.items():
     good = lo <= n[clock] <= hi
     ok &= good
-    print('%s clocks/%s: %d ticks in %.0fs, want %d-%d'
-          % ('PASS' if good else 'FAIL', clock, n[clock], RUN_S, lo, hi))
+    print('%s clocks/%s: %d ticks, want %d-%d'
+          % ('PASS' if good else 'FAIL', clock, n[clock], lo, hi))
 sys.exit(0 if ok else 1)

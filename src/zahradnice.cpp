@@ -176,7 +176,7 @@ void clear_status(int row, int col, size_t len) {
 // an unchanged screen cannot succeed either. Only a key or an interval event
 // can make rules applicable again, so we wait for one instead of spinning.
 static int idle_timeout_ms(const Grammar2D &cfg,
-                           const std::unordered_map<wchar_t, int> &elapsed_counts,
+                           const std::unordered_map<wchar_t, long long> &elapsed_counts,
                            const std::chrono::steady_clock::time_point &start,
                            bool quiet) {
     bool immediate = false;
@@ -186,13 +186,14 @@ static int idle_timeout_ms(const Grammar2D &cfg,
     for (const auto &[timing_char, interval] : cfg.timing_chars) {
         if (interval == 0) { immediate = true; continue; }
         auto it = elapsed_counts.find(timing_char);
-        int fired = (it == elapsed_counts.end()) ? 0 : it->second;
+        long long fired = (it == elapsed_counts.end()) ? 0 : it->second;
         double left = static_cast<double>(fired + 1) * interval - since.count();
         if (left < 0.0) left = 0.0;
         if (soonest < 0.0 || left < soonest) soonest = left;
     }
     if (immediate && !quiet) return 0;
     if (soonest < 0.0) return -1;
+    if (soonest == 0.0) return 0;   // already due: ticks closer than 1 ms queue up
     return static_cast<int>(soonest) + 1;
 }
 
@@ -203,17 +204,17 @@ static int idle_timeout_ms(const Grammar2D &cfg,
 // must not release a burst; a clock slower than that gets one tick, as ever.
 static const int CATCH_UP_MS = 50;
 static wchar_t next_interval_clock(const Grammar2D &cfg,
-                                   std::unordered_map<wchar_t, int> &elapsed_counts,
+                                   std::unordered_map<wchar_t, long long> &elapsed_counts,
                                    double since_ms) {
     wchar_t best = 0;
     double best_due = 0.0;
-    int best_interval = 0;
+    double best_interval = 0.0;
     for (const auto &[timing_char, interval] : cfg.timing_chars) {
         if (interval <= 0) continue;
-        int &fired = elapsed_counts[timing_char];
-        int elapsed = static_cast<int>(since_ms / interval);
+        long long &fired = elapsed_counts[timing_char];
+        long long elapsed = static_cast<long long>(since_ms / interval);
         if (elapsed <= fired) continue;
-        fired = std::max(fired, elapsed - std::max(1, CATCH_UP_MS / interval));
+        fired = std::max(fired, elapsed - std::max(1LL, static_cast<long long>(CATCH_UP_MS / interval)));
         double due = (fired + 1.0) * interval;
         if (!best || due < best_due || (due == best_due && interval > best_interval)) {
             best = timing_char;
@@ -1042,7 +1043,7 @@ int main(int argc, char *argv[]) {
         w.log_program_load(config, score);
         prev_config = config;
 
-        std::unordered_map<wchar_t, int> elapsed_counts;  // Track elapsed counts per timing char
+        std::unordered_map<wchar_t, long long> elapsed_counts;  // Track elapsed counts per timing char
         bool success = true;
         bool quiet = false;  // last trigger applied nothing: screen is a fixed point
 

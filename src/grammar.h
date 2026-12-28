@@ -95,7 +95,7 @@ public:
     int grid_height = 1;
 
     // Timing configuration - map from character to interval (ms)
-    std::unordered_map<wchar_t, int> timing_chars;
+    std::unordered_map<wchar_t, double> timing_chars;
 
     // Transient characters: writes to memory.c are suppressed (overlay semantic).
     // Default = empty (every write updates memory.c, including non-terminals).
