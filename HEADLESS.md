@@ -62,6 +62,11 @@ per applied rule and marks no batch boundaries, so a multi-rule step cannot be
 told from the same rules applied in sequence; replaying one is refused with a
 message rather than mis-reported as a divergence.
 
+In a program that declares `#mouse`, `@R,C;` before a trigger gives it a
+place: `@4,7;b` is `b` fired by the pointer at row 4, column 7 (row 0 is the
+status line). Since `--input @…` names a file, pipe an input that *starts*
+with a place. Elsewhere `@` is an ordinary key.
+
 `--scan` matches by rescanning the whole screen on every step. The default
 matcher keeps the applicable set and repairs it around written cells: same
 candidates in the same order, one draw from the same RNG, hence the same

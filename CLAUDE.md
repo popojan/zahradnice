@@ -123,6 +123,8 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 - Incremental matching (`step_incremental`, `active_for`): the applicable set per trigger is kept between steps and
   repaired only around written cells; a Fenwick tree over cell weights makes the draw logarithmic. Trace-identical to the
   scan (`tests/matcher.py`). The scan survives only as `zahradnice-headless --scan` and for `--stats`.
+- Placed triggers: `step_at(key, r, c)` is one step restricted to the anchors of a `#grid` tile; `#mouse` events and
+  headless `@R,C;` use it, traced with src `m`. The curses loop draws in 16 ms frames (`frame_due`), not per step.
 - Rule matching is indexed, in `Derivation`:
   - `anchors_for(key)` caches which characters a trigger can rewrite (it used to be rebuilt from every rule on every step).
   - Each `Rule` carries a **probe**: the first LHS cell that pins an exact character, as an offset from the anchor.

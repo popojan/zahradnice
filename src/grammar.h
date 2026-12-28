@@ -125,6 +125,10 @@ public:
     // these via the #transient directive.
     std::unordered_set<wchar_t> transient_chars;
 
+    // `#mouse <event> <char>`: the trigger a mouse event fires where it
+    // points. Events: left middle right drag wheelup wheeldown.
+    std::map<std::string, wchar_t> mouse;
+
     // Sound paths (parsed from dictionary)
     std::unordered_map<wchar_t, std::string> sound_paths;
 
@@ -277,6 +281,10 @@ public:
 
     bool step(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char src = 0);
 
+    // One step like step(), but only anchors in the #grid tile holding (r,c)
+    // take part: a trigger with a place, which is what a mouse event is.
+    bool step_at(wchar_t key, int r, int c, int &score, Grammar2D::Rule *dbgrule, char src);
+
     ScreenArea calculateRuleArea(int ro, int co, const Grammar2D::Rule &rule);
 
     std::vector<RuleApplication> gatherApplicableRules(wchar_t key);
@@ -407,6 +415,8 @@ private:
     void active_refresh(wchar_t key, Active &a, int cell);
     void active_rebuild_tree(Active &a);
     Active& active_for(wchar_t key);
+    bool fire(wchar_t key, int r, int c, const Grammar2D::Rule &rule, size_t idx,
+              int &score, Grammar2D::Rule *dbgrule, char src);
     bool step_incremental(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char src);
     int col, row;
     // Cached wrap calculation values

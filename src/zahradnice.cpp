@@ -23,6 +23,8 @@
 #include <ctime>
 #include <cstring>
 #include <vector>
+#include <deque>
+#include <cmath>
 #include <set>
 
 // Global state for statusline template inheritance
@@ -221,6 +223,72 @@ static wchar_t next_interval_clock(const Grammar2D &cfg,
     }
     if (best) ++elapsed_counts[best];
     return best;
+}
+
+// Mouse events a program asked for, as triggers with a place (row 0 = status).
+struct Placed { wchar_t trig; int r, c; };
+
+class Mouse {
+public:
+    // Ask the terminal only for what the program wires: a terminal that
+    // reports the mouse stops selecting text with it.
+    void listen(const std::map<std::string, wchar_t> &wired) {
+        const bool drag = wired.count("drag") > 0;
+        mousemask(wired.empty() ? 0 : ALL_MOUSE_EVENTS | REPORT_MOUSE_POSITION, nullptr);
+        mouseinterval(0);           // press and release as they happen, no click guessing
+        if (drag != dragging) {     // motion while a button is held; curses never asks for it
+            std::fputs(drag ? "\033[?1002h" : "\033[?1002l", stdout);
+            std::fflush(stdout);
+        }
+        dragging = drag;
+        down = false;
+    }
+
+    void read(const std::map<std::string, wchar_t> &wired, const Grammar2D &g,
+              int off_row, int off_col, std::deque<Placed> &out) {
+        MEVENT e;
+        if (getmouse(&e) != OK) return;
+        const int r = e.y - off_row, c = e.x - off_col;
+        auto emit = [&](const char *event, int rr, int cc) {
+            auto it = wired.find(event);
+            if (it != wired.end()) out.push_back({it->second, rr, cc});
+        };
+        if (e.bstate & BUTTON1_PRESSED) { emit("left", r, c); down = true; }
+        else if (e.bstate & REPORT_MOUSE_POSITION) {
+            // A quick drag reports only some cells: walk the line between,
+            // one event per #grid tile entered.
+            const int steps = std::max(std::abs(r - last_r), std::abs(c - last_c));
+            auto tile = [&](int rr, int cc) {
+                return std::make_pair((rr - 1) / g.grid_height, cc / g.grid_width);
+            };
+            auto prev = tile(last_r, last_c);
+            for (int i = 1; down && i <= steps; ++i) {
+                int rr = last_r + static_cast<int>(std::lround(double(r - last_r) * i / steps));
+                int cc = last_c + static_cast<int>(std::lround(double(c - last_c) * i / steps));
+                if (tile(rr, cc) != prev) emit("drag", rr, cc);
+                prev = tile(rr, cc);
+            }
+        }
+        if (e.bstate & BUTTON1_RELEASED) down = false;
+        if (e.bstate & BUTTON2_PRESSED) emit("middle", r, c);
+        if (e.bstate & BUTTON3_PRESSED) emit("right", r, c);
+        if (e.bstate & BUTTON4_PRESSED) emit("wheelup", r, c);
+        if (e.bstate & BUTTON5_PRESSED) emit("wheeldown", r, c);
+        last_r = r;
+        last_c = c;
+    }
+
+private:
+    bool dragging = false, down = false;
+    int last_r = 0, last_c = 0;
+};
+
+// Drawing happens in frames, not steps. A change waits up to FRAME_MS, so a
+// burst that settles within it is seen only settled, and it is drawn at once
+// when the engine is about to sleep past that anyway.
+static const double FRAME_MS = 16.0;
+static bool frame_due(bool undrawn, double waited_ms, int sleep_ms) {
+    return undrawn && (sleep_ms < 0 || waited_ms + sleep_ms >= FRAME_MS);
 }
 
 // Clear the host-terminal area outside the centred viewport so stale terminal
@@ -552,8 +620,8 @@ static int run_replay(const std::string &replay_path, int delay_ms,
             char *trig_s = strtok_r(nullptr, "\t", &saveptr); // trig
             strtok_r(nullptr, "\t", &saveptr);          // lhs
             strtok_r(nullptr, "\t", &saveptr);          // idx
-            strtok_r(nullptr, "\t", &saveptr);          // ro
-            strtok_r(nullptr, "\t", &saveptr);          // co
+            char *ro_s = strtok_r(nullptr, "\t", &saveptr); // ro
+            char *co_s = strtok_r(nullptr, "\t", &saveptr); // co
             strtok_r(nullptr, "\t", &saveptr);          // src_line (v2)
             char *head_s = strtok_r(nullptr, "\t", &saveptr); // head
             char *batch_s = strtok_r(nullptr, "\t", &saveptr); // apply_step (v3)
@@ -585,7 +653,10 @@ static int run_replay(const std::string &replay_path, int delay_ms,
                               << "; live score=" << score_live << std::endl;
                 }
                 cur_batch = rec_batch;
-                w.stepMultithreaded(trig, score_live, &rule_dummy, &sounds_dummy, src_ch);
+                if (src_ch == 'm' && ro_s && co_s)
+                    w.step_at(trig, std::atoi(ro_s), std::atoi(co_s), score_live, &rule_dummy, src_ch);
+                else
+                    w.stepMultithreaded(trig, score_live, &rule_dummy, &sounds_dummy, src_ch);
                 last_lhsa = rule_dummy.lhsa;
             }
             have_pending = true;
@@ -928,9 +999,14 @@ int main(int argc, char *argv[]) {
     start_color();
     raw();
     noecho();
-    keypad(stdscr, TRUE);  // Enable function keys like F12
-    timeout(0);  // Non-blocking mode since programs start running
     curs_set(0);
+    refresh();
+    // Keys are read through a pad: reading from stdscr would redraw it first,
+    // on every step, whether or not a frame is due.
+    WINDOW *keys = newpad(1, 1);
+    keypad(keys, TRUE);  // Enable function keys like F12
+    Mouse mouse;
+    std::deque<Placed> clicks;  // mouse events not yet stepped
 
     Derivation w;
     CursesDisplay display;
@@ -1092,8 +1168,9 @@ int main(int argc, char *argv[]) {
         // Restore running state after program switch
         if (was_running) {
             paused = false;
-            timeout(0);
         }
+        mouse.listen(cfg.mouse);
+        clicks.clear();
 
         wint_t wch = L' ';
 
@@ -1101,25 +1178,7 @@ int main(int argc, char *argv[]) {
         // Restore preserved display info
         rule.lhsa = preserved_rule_lhsa;
 
-        auto start = std::chrono::steady_clock::now();
-
-        while (true) {
-            // switch programs if requested (check first)
-            if (success && rule.load && rule.sound != 0) {
-                // Look up program path from dictionary
-                auto it = cfg.program_paths.find(rule.sound);
-                if (it != cfg.program_paths.end()) {
-                    std::string new_program = it->second;
-                    // Track if we were running when switching
-                    was_running = !paused;
-                    // Push current program to stack and switch
-                    caller_stack.push_back({config, rule.sound});
-                    config = resolve_program_path(new_program, config);
-                    break;
-                }
-            }
-            // Sound playing is now handled in the rule application section
-
+        auto draw_frame = [&]() {
             // print status using template system (row 0 of the centred viewport)
             clear_status(off_row, off_col, col);
 
@@ -1173,21 +1232,71 @@ int main(int argc, char *argv[]) {
                     mvaddwstr(off_row, off_col + start_col, lhsa_truncated.c_str());
                 }
             }
+            refresh();
+        };
+        bool undrawn = true;
+        auto undrawn_since = std::chrono::steady_clock::now();
+        auto touch_frame = [&]() {
+            if (!undrawn) undrawn_since = std::chrono::steady_clock::now();
+            undrawn = true;
+        };
+
+        auto start = std::chrono::steady_clock::now();
+
+        while (true) {
+            // switch programs if requested (check first)
+            if (success && rule.load && rule.sound != 0) {
+                // Look up program path from dictionary
+                auto it = cfg.program_paths.find(rule.sound);
+                if (it != cfg.program_paths.end()) {
+                    std::string new_program = it->second;
+                    // Track if we were running when switching
+                    was_running = !paused;
+                    // Push current program to stack and switch
+                    caller_stack.push_back({config, rule.sound});
+                    config = resolve_program_path(new_program, config);
+                    break;
+                }
+            }
+            // Sound playing is now handled in the rule application section
 
             // Sleep in wget_wch rather than spinning when there is nothing to
             // do; a keypress still wakes us at once.
-            timeout(paused ? -1 : idle_timeout_ms(cfg, elapsed_counts, start, quiet));
+            int sleep_ms = !clicks.empty() ? 0 : paused ? -1
+                         : idle_timeout_ms(cfg, elapsed_counts, start, quiet);
+            if (undrawn) {
+                std::chrono::duration<double, std::milli> waited =
+                    std::chrono::steady_clock::now() - undrawn_since;
+                if (frame_due(undrawn, waited.count(), sleep_ms)) {
+                    draw_frame();
+                    undrawn = false;
+                }
+            }
 
-            int result = wget_wch(stdscr, &wch);
+            wtimeout(keys, sleep_ms);
+            int result = wget_wch(keys, &wch);
             if (result == ERR) {
                 wch = ERR;
             }
+            if (result == KEY_CODE_YES && wch == KEY_MOUSE) {
+                mouse.read(cfg.mouse, cfg, off_row, off_col, clicks);
+                result = ERR;
+                wch = ERR;
+            }
+            // A key goes ahead of queued mouse events, clocks after them.
+            Placed click = {0, -1, -1};
+            if (result == ERR && !clicks.empty()) {
+                click = clicks.front();
+                clicks.pop_front();
+                wch = click.trig;
+            }
+            const bool placed = click.trig != 0;
 
             // Track if this was real user input (not timing event)
-            bool user_input = (result != ERR);
+            bool user_input = (result != ERR) || placed;
 
             //time lapse
-            if (wch == ERR) {
+            if (wch == ERR && !placed) {
                 wch = 0;
                 auto stop = std::chrono::steady_clock::now();
                 std::chrono::duration<double, std::milli> duration = stop - start;
@@ -1216,6 +1325,7 @@ int main(int argc, char *argv[]) {
             // Global screenshot feature (F12) - always available
             // Takes both plain text and colored screenshots
             if(wch == KEY_F(12)) {
+                draw_frame();  // the shot reads the terminal's copy
                 // Generate timestamp-based filenames
                 std::time_t t = std::time(nullptr);
                 char timestamp_base[100];
@@ -1232,6 +1342,7 @@ int main(int argc, char *argv[]) {
                 if (txt_success || ansi_success) {
                     // Set feedback message to be displayed in next loop iteration
                     rule.lhsa = L"Screenshot saved";
+                    touch_frame();
                     // Log as event for replay parity
                     if (trace_fp) {
                         std::fprintf(trace_fp, "screenshot\t%llu\t%s\n",
@@ -1245,9 +1356,15 @@ int main(int argc, char *argv[]) {
             {
                 rule.sound = 0;
                 std::vector<wchar_t> applied_sounds;
-                success = w.stepMultithreaded(wch, score, &rule, &applied_sounds,
-                                              user_input ? 'k' : 't');
+                if (placed) {
+                    success = w.step_at(wch, click.r, click.c, score, &rule, 'm');
+                    if (success && rule.sound != 0) applied_sounds.push_back(rule.sound);
+                } else {
+                    success = w.stepMultithreaded(wch, score, &rule, &applied_sounds,
+                                                  user_input ? 'k' : 't');
+                }
                 if (success) {
+                    touch_frame();
                     // Increment moves counter only for successful user input
                     if (user_input) {
                         ++moves;
@@ -1260,7 +1377,6 @@ int main(int argc, char *argv[]) {
                         std::string action = cfg.getEngineAction(rule.sound);
                         if (action == "pause") {
                             paused = !paused;  // Toggle pause state
-                            timeout(paused ? -1 : 0);  // Set blocking or non-blocking mode
                         } else if (action == "reset") {
                             // Reset to top-level program from stack
                             if (!caller_stack.empty()) {
@@ -1312,10 +1428,10 @@ int main(int argc, char *argv[]) {
                 }
             }
 
-            //refresh();
         }
     }
 
+    mouse.listen({});
     endwin();
 
     Mix_CloseAudio();

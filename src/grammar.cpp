@@ -326,6 +326,18 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
                                 std::wstring value = args.substr(2); // Skip alias and space
                                 dict.insert({alias, value});
                             }
+                        } else if (keyword == L"mouse") {
+                            // #mouse left b
+                            size_t sp = args.find(L' ');
+                            std::string event(args.begin(), args.begin() + std::min(sp, args.size()));
+                            static const std::set<std::string> known = {
+                                "left", "middle", "right", "drag", "wheelup", "wheeldown"};
+                            if (sp == std::wstring::npos || sp + 1 >= args.size() || !known.count(event)) {
+                                load_error = fname + ": bad #mouse directive: " + event;
+                                std::cerr << load_error << std::endl;
+                                return false;
+                            }
+                            mouse[event] = args[sp + 1];
                         } else if (keyword == L"sound") {
                             // #sound S sounds/file.wav
                             if (args.length() >= 3) {
@@ -1001,14 +1013,42 @@ bool Derivation::step_incremental(wchar_t key, int &score, Grammar2D::Rule *dbgr
         cum += rule.weight;
         done = cum >= prob;
     });
-    wchar_t lhs = screen_chars[cell];
-    apply_impl<false>(r - pick->rq, c - pick->cq, *pick);
-    *dbgrule = *pick;
-    score += pick->reward;
+    return fire(key, r, c, *pick, pick_idx, score, dbgrule, src);
+}
+
+bool Derivation::fire(wchar_t key, int r, int c, const Grammar2D::Rule &rule, size_t idx,
+                      int &score, Grammar2D::Rule *dbgrule, char src) {
+    apply_impl<false>(r - rule.rq, c - rule.cq, rule);
+    *dbgrule = rule;
+    score += rule.reward;
+    if (stats_fp) ++stats[stats_key(rule.lhs, idx)].applied;
     ++event_step;
     ++batch_step;
-    if (trace_fp) log_apply(score, src, key, lhs, pick_idx, r, c);
+    if (trace_fp) log_apply(score, src, key, rule.lhs, idx, r, c);
     return true;
+}
+
+bool Derivation::step_at(wchar_t key, int r, int c, int &score,
+                         Grammar2D::Rule *dbgrule, char src) {
+    if (r < 1 || r >= row || c < 0 || c >= col) return false;
+    const int r0 = (r - 1) / g.grid_height * g.grid_height + 1;
+    const int c0 = c / g.grid_width * g.grid_width;
+    struct Cand { int r, c; uint32_t idx; const Grammar2D::Rule *rule; };
+    std::vector<Cand> cands;
+    double sumw = 0.0;
+    for (int rr = r0; rr < std::min(r0 + g.grid_height, row); ++rr)
+        for (int cc = c0; cc < std::min(c0 + g.grid_width, col); ++cc)
+            each_applicable(key, rr, cc, [&](uint32_t ri, const Grammar2D::Rule &rule) {
+                cands.push_back({rr, cc, ri, &rule});
+                sumw += rule.weight;
+            });
+    if (cands.empty()) return false;
+    double prob = static_cast<double>(random()) / RAND_MAX * sumw;
+    const Cand *pick = &cands.back();
+    double cum = 0.0;
+    for (const auto &k : cands)
+        if ((cum += k.rule->weight) >= prob) { pick = &k; break; }
+    return fire(key, pick->r, pick->c, *pick->rule, pick->idx, score, dbgrule, src);
 }
 
 bool Derivation::step(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char src) {

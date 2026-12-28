@@ -168,6 +168,22 @@ int run_headless_input(const HeadlessOptions& opts) {
         exhausted = true;
         return false;
     };
+    // `@R,C;` before a trigger gives it a place, as a mouse event would. Read
+    // only by programs that declare #mouse; elsewhere `@` is a plain key.
+    auto next_place = [&](wchar_t& t, int& r, int& c) -> bool {
+        int* v[2] = {&r, &c};
+        const wchar_t end[2] = {L',', L';'};
+        for (int k = 0; k < 2; ++k) {
+            *v[k] = 0;
+            while (next_trig(t) && t >= L'0' && t <= L'9' && *v[k] < 100000)
+                *v[k] = *v[k] * 10 + (t - L'0');
+            if (exhausted || t != end[k]) {
+                std::cerr << "bad mouse position in input, want @R,C;" << std::endl;
+                return false;
+            }
+        }
+        return next_trig(t);
+    };
     bool stopped = false;           // --max-steps reached
 
     std::string config = initial_config;
@@ -205,7 +221,10 @@ int run_headless_input(const HeadlessOptions& opts) {
 
         wchar_t trig;
         while (next_trig(trig)) {
-            char src = g.timing_chars.count(trig) ? 't' : 'k';
+            int at_r = -1, at_c = -1;
+            if (trig == L'@' && !g.mouse.empty() && !next_place(trig, at_r, at_c)) return 1;
+            const bool placed = at_r >= 0;
+            char src = placed ? 'm' : g.timing_chars.count(trig) ? 't' : 'k';
             // Paused, the curses loop blocks on the keyboard, so timing events
             // simply never happen; a keypress still gets through, which is how
             // anything ever unpauses. Same rule here.
@@ -216,14 +235,15 @@ int run_headless_input(const HeadlessOptions& opts) {
             rule.sound = 0;
             rule.load = false;
             rule.engine_action = false;
-            bool applied = w.stepMultithreaded(trig, score, &rule, &sounds_dummy, src);
+            bool applied = placed ? w.step_at(trig, at_r, at_c, score, &rule, src)
+                                  : w.stepMultithreaded(trig, score, &rule, &sounds_dummy, src);
             if (applied) last_lhsa = rule.lhsa;
             // --until: a trigger in the set is re-fed while it applies something,
             // so one byte means "this phase, to quiescence" -- the run-until-no-
             // rule-applies the harnesses used to approximate with over-long
             // budgets. A control action or program switch ends the expansion and
             // is handled below like any other applied rule.
-            if (applied && trig < 128 && !opts.until_chars.empty()
+            if (applied && !placed && trig < 128 && !opts.until_chars.empty()
                 && opts.until_chars.find(static_cast<char>(trig)) != std::string::npos) {
                 uint64_t guard = 0;
                 while (applied && !rule.load && !rule.engine_action) {

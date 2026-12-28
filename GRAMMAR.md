@@ -170,6 +170,33 @@ At most one timing fires per main-loop iteration. Overdue interval-based timings
 
 An immediate timing stops firing once it has applied nothing: whether a rule matches depends only on the screen, so the same trigger against the same screen would fail again. The engine sleeps instead — until a keypress or the next interval timing, either of which can change the screen and re-arms the immediate trigger. A program of nothing but `#timing T 0` that runs out of applicable rules therefore costs no CPU, and resumes the moment a key arrives. Nothing observable changes for a program that always has work.
 
+### Frames
+
+Steps and drawing are separate. A change waits up to 16 ms before it reaches the terminal, and is drawn at once if the engine is about to go idle for longer than that. There is no "swap" rule and nothing to declare: a burst of immediate (`0`) steps that settles within a frame is seen only settled, while one that runs longer is shown as it goes, about 60 times a second.
+
+### Mouse
+
+`#mouse <event> <char>` — makes a mouse event fire `<char>` as a trigger *at the pointer*. Events: `left`, `middle`, `right` (presses), `drag` (moving with the left button held), `wheelup`, `wheeldown`.
+
+A key asks for one matching rule anywhere; a mouse event asks for one matching rule **here**: the same rules, weights and single random draw, but only anchors inside the `#grid` tile under the pointer take part. If none matches, nothing happens. The mouse writes nothing itself, so the shape of a brush is the shape of a rule body:
+
+```
+#mouse left b
+#mouse drag b
+^
+^.**
+==.bA20
+ .   A
+.@.@A@A
+ .   A
+```
+
+- An anchor must have been painted by the program; the never-written background holds none, hence the `^.**` fill.
+- `drag` fires once per tile entered. Cells the pointer skipped on a quick drag are filled in along a straight line.
+- `<char>` stays an ordinary trigger: typing it fires the rule anywhere. Pick a character nobody types if that matters.
+- Mouse events always apply one rule, count as `{moves}`, and work while paused, like keys.
+- While such a program runs, most terminals select text only with Shift held.
+
 ### Sounds
 
 `#sound <char> <path>` — registers `<char>` as a sound trigger and loads the WAV file at `<path>`. Sound paths are resolved relative to the program file's directory (with fallback to current working directory). Reference `<char>` in rule header field `S` (sound) to play the sound when the rule fires.
