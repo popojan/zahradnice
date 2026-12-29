@@ -39,6 +39,7 @@ CASES = [
     ("programs/cubes/heap.cfg", "gTTTTTTTT" * 500, "25,43"),
     ("programs/cubes/climb.cfg", "T" * 1500 + "gTTTz" * 200 + "T" * 500 + "gTTTTwTeTgTTsTd" * 150, "25,43"),
     ("programs/mines.cfg", "TTW" * 700 + "~" + "T" * 900, "18,50"),
+    ("programs/galton.cfg", "M" * 6000 + "x" + "M" * 500, "24,80"),
     ("programs/ants.cfg", "T" * 600, "30,80"),
     ("programs/life-setup.cfg", "TTTTeTdTeTdTeTsTeTaTaTeTwTwTdTeTTf" + "T" * 400, "20,41"),
     ("programs/flowers.cfg", "TBMT" * 100, "24,80"),

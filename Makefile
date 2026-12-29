@@ -175,6 +175,7 @@ test-games: zahradnice-headless
 	@python3 tests/mines.py ./zahradnice-headless
 	@python3 tests/cubes.py ./zahradnice-headless
 	@python3 tests/plosinovka.py 4
+	@python3 tests/galton.py
 
 # A fast interval clock must not starve a slow one.
 test-clocks: zahradnice
