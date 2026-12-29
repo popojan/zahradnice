@@ -70,7 +70,7 @@ def rule(lhs, rhs, *heads):
     left = min(c for _, c in cells)
     rows = [r for r, _ in cells]
     body = [' ' + ''.join(cells.get((r, c), ' ') for c in
-                          range(left, max([c for q, c in cells if q == r] + [left]) + 1)).rstrip()
+                          range(left, max([c for q, c in cells if q == r] + [left]) + 1)).rstrip(' ')
             for r in range(min(rows), max(rows) + 1)]
     return '\n'.join(list(heads) + body)
 
