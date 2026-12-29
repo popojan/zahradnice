@@ -19,8 +19,9 @@ import subprocess
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ANTS = 'programs/ants.cfg'
+ANTS = 'programs/living/ants.cfg'
 MENU = 'programs/index.cfg'
+LIVING = 'programs/living/index.cfg'
 TRAIL = '╹╺╻╸╵╶╷╴'
 ANT = '↑→↓←⇑⇒⇓⇐'
 
@@ -86,8 +87,8 @@ def main():
 
     # A restart leaves only the starting symbols, and if the program was
     # paused nothing else will appear: the keys must work from there.
-    for prog, again in ((ANTS, 'x'), ('programs/chase.cfg', 'x'),
-                        ('programs/primes/04-packed.cfg', 'c')):
+    for prog, again in ((ANTS, 'x'), ('programs/living/chase.cfg', 'x'),
+                        ('programs/math/primes/04-packed.cfg', 'c')):
         stopped = 'T' * 2000 + '~' + again
         base, _ = run(binary, prog, stopped)
         n, _ = run(binary, prog, stopped + '~' + 'T' * 50)
@@ -98,7 +99,7 @@ def main():
     # #program switching, and the menu that is re-entered on the entry you
     # left through: walk to Ants, run it, come back.
     trace = os.path.join(REPO, 'tests', '.control_actions.trace')
-    keys = 'TT' + 's' * 11 + 'e' + 'T' * 400 + 'q' + 'T' * 6
+    keys = 'TTsseTTse' + 'T' * 400 + 'q' + 'T' * 6
     _, screen = run(binary, MENU, keys, trace=trace)
     cursor = [l.split('|x|', 1)[1].strip() for l in screen.split('\n') if '|x|' in l]
     check('the menu comes back on the entry it left through',
@@ -107,27 +108,28 @@ def main():
         moves = [l.split('\t')[3].strip() for l in f if l.startswith('program_load')]
     os.remove(trace)
     check('and the trace records both transitions', moves,
-          ['programs/index.cfg', 'programs/ants.cfg', 'programs/index.cfg'])
+          [MENU, LIVING, 'programs/living/ants.cfg', LIVING])
 
     # No call stack: a program names its parent, the menu finds the key of the
     # program just left, and the program the run began with quits.
     T = 'T' * 12
-    level = 'programs/sokoban/microban/level-%03d.cfg'
-    soko, main_menu = 'programs/sokoban/index.cfg', MENU
+    level = 'programs/games/sokoban/microban/level-%03d.cfg'
+    soko, main_menu = 'programs/games/sokoban/index.cfg', MENU
     for label, prog, keys, way, entry in (
             ('from the fifth level straight to the menu, on its collection', soko,
              T + ('s' + T) * 3 + 'e' + T + ('n' + T) * 4 + 'q' + T,
              [soko] + [level % i for i in range(1, 6)] + [soko], 'Microban'),
             ('from a level run by itself, by way of the menus', level % 1,
-             T + 'n' + T + 'q' + T + 'q' + T,
-             [level % 1, level % 2, soko, main_menu], 'Sokoban'),
+             T + 'n' + T + ('q' + T) * 3,
+             [level % 1, level % 2, soko, 'programs/games/index.cfg', main_menu], 'Games'),
             ('a program in another branch of the tree', main_menu,
-             T + ('s' + T) * 9 + 'e' + T + ('s' + T) * 5 + 'e' + T + 'q' + T + 'q' + T,
-             [main_menu, 'experiments/index.cfg', 'programs/petri.cfg',
-              'experiments/index.cfg', main_menu], 'Evolution'),
-            ('still.cfg gives the heap back', 'programs/cubes/heap.cfg',
+             T + ('s' + T) * 2 + 'e' + T + ('s' + T) * 3 + 'e' + T + ('s' + T) * 5 + 'e' + T
+             + ('q' + T) * 3,
+             [main_menu, LIVING, 'experiments/index.cfg', 'programs/living/petri.cfg',
+              'experiments/index.cfg', LIVING, main_menu], 'Living'),
+            ('still.cfg gives the heap back', 'programs/places/cubes/heap.cfg',
              'gTTTTTTTT' * 60 + '~' + T + '~' + T,
-             ['programs/cubes/heap.cfg', 'programs/cubes/still.cfg', 'programs/cubes/heap.cfg'], None),
+             ['programs/places/cubes/heap.cfg', 'programs/places/cubes/still.cfg', 'programs/places/cubes/heap.cfg'], None),
             ('the program the run began with quits', level % 1, T + 'q' + T, [level % 1], None)):
         _, screen = run(binary, prog, keys, trace=trace)
         with open(trace, encoding='utf-8') as f:
@@ -135,6 +137,25 @@ def main():
         os.remove(trace)
         cursor = [l.split('|x|', 1)[1].strip() for l in screen.split('\n') if '|x|' in l]
         check(label, (moves, cursor[0] if cursor else None), (way, entry))
+
+    # Whatever a menu starts, `q` leads back to that menu, on the same entry.
+    # The story has no such key: ESC leaves it, and the engine with it.
+    sys.path.insert(0, os.path.join(REPO, 'tools'))
+    import gen_menu
+    for name, (_, _, entries) in gen_menu.MENUS.items():
+        menu = 'programs/' + name
+        for i, (label, path) in enumerate(entries):
+            if 'story' in path:
+                continue
+            # `q` is a way to go in Hex, and Climb opens with a rain to cut short
+            leave = {'Hex': 'Q', 'Climb': 'q' + 'T' * 600 + 'q'}.get(label, 'q')
+            _, screen = run(binary, menu, T + ('s' + T) * i + 'e' + 'T' * 1500 + leave + 'T' * 1500, trace=trace)
+            with open(trace, encoding='utf-8') as f:
+                moves = [l.split('\t')[3].strip() for l in f if l.startswith('program_load')]
+            os.remove(trace)
+            cursor = [l.split('|x|', 1)[1].strip() for l in screen.split('\n') if '|x|' in l]
+            check('%s: %s and back' % (menu, label),
+                  (len(moves) > 2, moves[-1], cursor), (True, menu, [label]))
 
     # Every parent named is there.
     lost = []

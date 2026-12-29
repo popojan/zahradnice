@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Generate programs/cubes/climb.cfg -- somebody walking on the cubes.
+"""Generate programs/places/cubes/climb.cfg -- somebody walking on the cubes.
 
 Everything about a step follows from where the other top is; the rest is the
 same step said from another cell: by a key, from the climber; by a click, from
 any of the four blocks the other top is made of.
 
-python3 tools/gen_climb.py > programs/cubes/climb.cfg
+python3 tools/gen_climb.py > programs/places/cubes/climb.cfg
 """
 
 ME = '▇'

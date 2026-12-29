@@ -13,10 +13,10 @@ have shown.
 
 ```sh
 # Drive a program with a script of triggers; print the final screen
-./zahradnice --headless --input "BBBBBB" --seed 42 programs/snake/index.cfg
+./zahradnice --headless --input "BBBBBB" --seed 42 programs/games/snake/index.cfg
 
 # Pipe stdin → triggers (no flag needed)
-printf 'B%.0s' {1..100} | ./zahradnice --headless --seed 42 programs/snake/index.cfg
+printf 'B%.0s' {1..100} | ./zahradnice --headless --seed 42 programs/games/snake/index.cfg
 
 # Replay a recorded trace deterministically (no terminal needed)
 ./zahradnice --headless --replay foo.trace
@@ -86,7 +86,7 @@ menu is drivable end to end:
 # walk down to Ants, run it for 400 ticks, come back; the menu re-opens on
 # the entry it left through
 ./zahradnice-headless programs/index.cfg --seed 1 \
-    --input "TT$(printf 's%.0s' {1..11})e$(printf 'T%.0s' {1..400})qTTTTTT"
+    --input "TTsseTTse$(printf 'T%.0s' {1..400})qTTTTTT"
 ```
 
 `pause` has the only mapping that needs stating: interactively it blocks on the

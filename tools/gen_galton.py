@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate programs/galton.cfg -- a Galton board, falling any way you like.
+"""Generate programs/math/galton.cfg -- a Galton board, falling any way you like.
 
-python3 tools/gen_galton.py --per 4 > programs/galton.cfg
+python3 tools/gen_galton.py --per 4 > programs/math/galton.cfg
 python3 tools/gen_galton.py --fall right > /tmp/wide.cfg
 
 Everything is laid out in (along, across): cells in the direction of the fall
@@ -108,7 +108,7 @@ def generate(b, tick=None, flow=60, bias=50):
 #timing M {TICK}
 #transient %s
 #control X clear
-#control Q return math/index.cfg
+#control Q return index.cfg
 #control Z pause
 
 ^

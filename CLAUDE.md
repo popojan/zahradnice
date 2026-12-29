@@ -16,8 +16,8 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 
 **Running programs:**
 - `./zahradnice` - Starts with default menu program
-- `./zahradnice programs/snake.cfg` - Run specific program
-- `./zahradnice programs/life.cfg --seed 42` - Run with specific seed for deterministic behavior
+- `./zahradnice programs/games/snake` - Run specific program
+- `./zahradnice programs/living/life.cfg --seed 42` - Run with specific seed for deterministic behavior
 
 **Dependencies:** C++14, ncurses, SDL2_mixer, zlib
 
@@ -66,16 +66,17 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 **Program locations:**
 - `/programs/` - Main game collection (~50+ programs)
 - `/programs/<name>/` - A collection: `index.cfg` is its submenu, siblings are the
-  programs it launches (`sokoban`, `primes`). There is no call stack: every program
+  programs it launches (`games`, and within it `sokoban`). There is no call stack: every program
   names the menu it belongs under, `#control Q return ../index.cfg`, so `q` always goes
-  one level up; the top-level menu quits, and so does the program given on the command line.
+  one level up; the top-level menu quits (its branches: `games/`,
+  `places/`, `living/`, `math/`, their menus all by `tools/gen_menu.py`), and so does the program given on the command line.
   Menus are **persistent**: they declare `^<default><v><h>?`, and on a `return` the
   engine plants the `#program` key of the program just left there instead of
   the default (see GRAMMAR.md, "Caller-supplied starting symbols"). One decode rule
   per entry turns that key into the frame anchor plus the cursor's row, so quitting
   a program lands back on its own entry — at any depth, with no state in the menu.
 - `/experiments/index.cfg` - Submenu over a curated few of the research programs,
-  reached from the main menu as **Evolution**. The programs stay where their papers
+  reached from the Living menu as **Evolution**. The programs stay where their papers
   and result docs link them; only an index and a `q`-triggered return rule were added,
   so no derivation changed. A research program keeps its own `#!` because its counter
   is named (`pop=`, `grains=`, `births=`, `reward=`) — it gains `{help}` rather than
@@ -119,7 +120,7 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 
 **Derivation class (`grammar.h:90-129`):**
 - `memory` - Array for local state storage used by advanced programs
-- `screen_chars` - Flat `wchar_t` array indexed by `r*col + c`, the displayed character at every cell, and the only list of symbols there is: anchors are found in it (a blank is never one), and `apply_impl` reads it for every context-match. The architectural reason rule matching is fast: every dry-run match becomes an O(1) array index instead of a curses round-trip. The cost that dominates is the *match* phase, not the post-match one: before the rule index below they dry-ran every rule of a family at every anchor on screen — measured at 8018 dry-runs per applied rule for `programs/primes/06-umeo.cfg`.
+- `screen_chars` - Flat `wchar_t` array indexed by `r*col + c`, the displayed character at every cell, and the only list of symbols there is: anchors are found in it (a blank is never one), and `apply_impl` reads it for every context-match. The architectural reason rule matching is fast: every dry-run match becomes an O(1) array index instead of a curses round-trip. The cost that dominates is the *match* phase, not the post-match one: before the rule index below they dry-ran every rule of a family at every anchor on screen — measured at 8018 dry-runs per applied rule for `programs/math/primes/06-umeo.cfg`.
 - Incremental matching (`step_incremental`, `active_for`): the applicable set per trigger is kept between steps and
   repaired only around written cells; a Fenwick tree over cell weights makes the draw logarithmic. Trace-identical to the
   scan (`tests/matcher.py`). The scan survives only as `zahradnice-headless --scan` and for `--stats`.
@@ -144,6 +145,6 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 - `README.md` - Project overview and program descriptions  
 - `plosinovka.cfg` - Example complex program demonstrating advanced features
 - `programs/index.cfg` - Default startup program that provides program selection interface
-- `programs/primes/` - Six sieves, each moving the divisor further out of the rule
+- `programs/math/primes/` - Six sieves, each moving the divisor further out of the rule
   set; `05-fischer` and `06-umeo` are real-time cellular automata (see `tools/gen_primes*.py`)
 - `demos/` - Simple tutorial programs for learning the grammar language

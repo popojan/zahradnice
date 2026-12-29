@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""programs/plosinovka.cfg: the scroll is exact, the square leaves no colour
+"""programs/games/plosinovka.cfg: the scroll is exact, the square leaves no colour
 behind, and the land can be crossed by jumping at the last moment.
 
 A pilot key is added to a copy of the program: it asks for a jump when a wall
@@ -14,7 +14,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CFG = os.path.join(REPO, 'programs', 'plosinovka.cfg')
+CFG = os.path.join(REPO, 'programs', 'games', 'plosinovka.cfg')
 TICKS, SETTLE = 1500, 700
 
 

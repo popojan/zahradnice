@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate programs/ants.cfg -- ant colony foraging (Deneubourg pheromone model).
+"""Generate programs/living/ants.cfg -- ant colony foraging (Deneubourg pheromone model).
 
 The model is the textbook one (Deneubourg's double-bridge experiment ->
 Resnick's StarLogo ants -> Wilensky's NetLogo "Ants"), reduced to what a
@@ -32,9 +32,9 @@ evaporates.
 Rule count is ~180, hence a generator.  Weights are all #parameter, so
 they can be swept without regenerating:
 
-    ./zahradnice programs/ants.cfg --param W_F_GOOD=40 --param P_FADE=0.1
+    ./zahradnice programs/living/ants.cfg --param W_F_GOOD=40 --param P_FADE=0.1
 
-Usage: python3 tools/gen_ants.py > programs/ants.cfg
+Usage: python3 tools/gen_ants.py > programs/living/ants.cfg
 """
 
 import sys
@@ -199,7 +199,7 @@ emit('# ' + '-' * 70)
 emit('')
 emit('# Tunables.  A #parameter value runs to the end of its line, so the')
 emit('# commentary has to sit above rather than beside it.  Override any of')
-emit('# them per run: ./zahradnice programs/ants.cfg --param P_FADE=0.05')
+emit('# them per run: ./zahradnice programs/living/ants.cfg --param P_FADE=0.05')
 emit('#')
 emit('# ms between rule applications -- the whole simulation runs on one clock')
 emit('#parameter TICK 8')

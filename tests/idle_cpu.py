@@ -156,10 +156,10 @@ def main():
     # The default menu: idle from the moment it is drawn, and `#timing T 0`.
     ok &= check_idle_but_ticking(binary, 'programs/index.cfg', 'idle/menu')
     # Umeo's real-time sieve: computes hard, then stands still forever.
-    ok &= check_settles(binary, 'programs/primes/06-umeo.cfg',
-                        'tests/primes/06-umeo.expected', 'idle/umeo')
+    ok &= check_settles(binary, 'programs/math/primes/06-umeo.cfg',
+                        'tests/math/primes/06-umeo.expected', 'idle/umeo')
     # Flowers never runs out of applicable rules.
-    ok &= check_running(binary, 'programs/flowers.cfg', 'rate/flowers')
+    ok &= check_running(binary, 'programs/places/flowers.cfg', 'rate/flowers')
     print('----')
     print('idle-cpu: %s' % ('all passed' if ok else 'FAILED'))
     return 0 if ok else 1

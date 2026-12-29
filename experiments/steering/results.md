@@ -5,7 +5,7 @@ No engine changes.*
 
 ## Setup
 
-`greedy.py` drives `programs/life-steer.cfg` closed-loop without any
+`greedy.py` drives `programs/living/life-steer.cfg` closed-loop without any
 streaming interface: seeded single-threaded runs are bit-deterministic
 (force via `--trace /dev/null`; see friction journal F7), so "observe →
 act" is implemented as "re-run the whole prefix + candidate action +
@@ -58,7 +58,7 @@ consistent but not yet statistically strong.
 - Single-threaded dynamics are ~4–5× slower per tick than the
   multi-threaded interactive program, so episode horizons here are
   short relative to what a human sees playing
-  `./zahradnice programs/life-steer.cfg`.
+  `./zahradnice programs/living/life-steer.cfg`.
 
 ## Next (if continued)
 

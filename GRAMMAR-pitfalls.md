@@ -76,9 +76,9 @@ Example (from `emit_signal_rise`): the `^` signal needs to stop at H **or** C. W
 
 - A render rule like `==HfH77` with body `@@@` paints H over H every f-tick — fires once per H cell in the playfield, every tick.
 - A rule whose LHS context is fully satisfied by its own RHS write — it re-creates its trigger condition.
-- A one-shot draw rule (menu, banner, splash) that **paints its own anchor character somewhere in its output**. It correctly consumes the anchor at its own cell, so it looks one-shot — but it now matches at every copy it just painted, drawing the whole picture again offset from each one. Under `#timing T 0` that is an explosion; under a paced timing it is a slow drift. `programs/primes/index.cfg` drew a menu titled `P R I M E S` from an anchor `P`.
+- A one-shot draw rule (menu, banner, splash) that **paints its own anchor character somewhere in its output**. It correctly consumes the anchor at its own cell, so it looks one-shot — but it now matches at every copy it just painted, drawing the whole picture again offset from each one. Under `#timing T 0` that is an explosion; under a paced timing it is a slow drift. `programs/math/primes/index.cfg` drew a menu titled `P R I M E S` from an anchor `P`.
 
-**Avoid.** For a draw rule, pick an anchor character the body never writes — that is why `programs/index.cfg` anchors on `Q` and `programs/sokoban/index.cfg` on `1`, neither of which appears in the menus they paint. Otherwise use **one-shot conversion**: write *lowercase* glyphs in the seed / move RHS, then have a converter rule `==hfH77` that turns lowercase into uppercase + bg=alias. Once converted, the lowercase glyph is gone and the conversion rule never refires.
+**Avoid.** For a draw rule, pick an anchor character the body never writes — that is why `programs/index.cfg` anchors on `Q` and `programs/games/sokoban/index.cfg` on `1`, neither of which appears in the menus they paint. Otherwise use **one-shot conversion**: write *lowercase* glyphs in the seed / move RHS, then have a converter rule `==hfH77` that turns lowercase into uppercase + bg=alias. Once converted, the lowercase glyph is gone and the conversion rule never refires.
 
 Diagnostic: add `{steps}` to the status line during development. Compare against a known-good reference (original tetris ≈ 2 rule applications per fall step). Anything in the dozens per step is a red flag.
 
@@ -263,7 +263,7 @@ Each gravity rule must set `back='0'` to reset memory.bg of cells the v vacates;
 
 For each non-terminal that's reliably on screen during the program (here, the four snake-head glyphs J/K/U/H), one rule with `sound=X, lhs=<NT>, trigger=x, replace=<NT>` (idempotent — replace = lhs). Pressing `x` matches one of them; the engine action fires once.
 
-**See also.** `programs/sokoban/rules.cfg` lines 3-4 + the `=XPxP` rule on line 21 for the canonical sokoban pattern.
+**See also.** `programs/games/sokoban/rules.cfg` lines 3-4 + the `=XPxP` rule on line 21 for the canonical sokoban pattern.
 
 ---
 
@@ -293,7 +293,7 @@ For each non-terminal that's reliably on screen during the program (here, the fo
 
 **Concrete worked example (tetris).**
 
-`programs/tetris/index.cfg` declares `#transient ^v`. Frozen cells are stored as X+letter pairs. The `^` rise rule (`==^T$78-`) moves `^` upward through a column of X cells; each step:
+`programs/games/tetris/index.cfg` declares `#transient ^v`. Frozen cells are stored as X+letter pairs. The `^` rise rule (`==^T$78-`) moves `^` upward through a column of X cells; each step:
 1. Writes `^` at the new position (transient → memory unchanged).
 2. Writes `$` rep at the old position → engine reads memory, restores X with the original colour. The cell is X again.
 
@@ -476,7 +476,7 @@ its anchor character to be on screen *at the moment the key is pressed*. Two
 ways to get this wrong:
 
 - **Anchoring on a head.** A machine's head is in exactly one of its states at a
-  time. `programs/primes/04-packed.cfg` listed only `>` and `<` while its head
+  time. `programs/math/primes/04-packed.cfg` listed only `>` and `<` while its head
   also passes through `{ } ? , A ) " Y ; ' _ | ] ^` — measured, `q` reached it at
   **7 of 41** sampled moments.
 - **Anchoring on something the program can consume.** An absorbing state may

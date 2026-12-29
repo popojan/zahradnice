@@ -197,7 +197,7 @@ test-dumps: zahradnice-headless
 	@pass=0; fail=0; tmp=$$(mktemp); trap 'rm -f $$tmp' EXIT; \
 	for t in $(TESTS); do \
 	  base=$${t%.input}; \
-	  prog=$$(echo "$$t" | cut -d/ -f2); \
+	  prog=$$(dirname "$$t" | cut -d/ -f2-); \
 	  name=$$(basename "$$base"); \
 	  if [ -f "programs/$$prog/$$name.cfg" ]; then cfg="programs/$$prog/$$name.cfg"; \
 	  elif [ -f "$$prog/$$name.cfg" ]; then cfg="$$prog/$$name.cfg"; \
@@ -219,7 +219,7 @@ test-dumps: zahradnice-headless
 update-tests: zahradnice-headless
 	@for t in $(TESTS); do \
 	  base=$${t%.input}; \
-	  prog=$$(echo "$$t" | cut -d/ -f2); \
+	  prog=$$(dirname "$$t" | cut -d/ -f2-); \
 	  name=$$(basename "$$base"); \
 	  if [ -f "programs/$$prog/$$name.cfg" ]; then cfg="programs/$$prog/$$name.cfg"; \
 	  elif [ -f "$$prog/$$name.cfg" ]; then cfg="$$prog/$$name.cfg"; \
@@ -237,7 +237,9 @@ RELEASE_DIR=release
 release:
 	mkdir -p ${RELEASE_DIR}/zahradnice/programs
 	cp index.cfg ${RELEASE_DIR}/zahradnice
-	cp -R programs/*.cfg programs/sokoban programs/primes ${RELEASE_DIR}/zahradnice/programs
+	git ls-files 'programs/*.cfg' 'demos/story/*.cfg' 'experiments/*.cfg' \
+	  | grep -v '^programs/\(archived\|animation\|partial\)/' \
+	  | xargs cp --parents -t ${RELEASE_DIR}/zahradnice
 	cp zahradnice ${RELEASE_DIR}/zahradnice
 	cd ${RELEASE_DIR}; \
 	tar -czf zahradnice.tar.gz zahradnice/; \

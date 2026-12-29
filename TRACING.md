@@ -33,7 +33,7 @@ is running. The trace file is plain-text, tab-separated; one event per line.
 ## Recording
 
 ```
-./zahradnice programs/tetris/index.cfg --seed 42 \
+./zahradnice programs/games/tetris/index.cfg --seed 42 \
   --trace /tmp/tetris.log --stats /tmp/tetris.stats
 ```
 
@@ -90,7 +90,7 @@ those indices.
 ## Stats format
 
 ```
-# program  programs/tetris/level-02.cfg
+# program  programs/games/tetris/level-02.cfg
 # applied  applicable  considered  reward  rule_key  lhs  idx  src_line  ctx  ctxrep  head  rhs_preview
 4221       4221        4221        0       T         H    7    842       ~    ~       ==HfH77       HH...
 ...
@@ -122,13 +122,13 @@ or a stats line looks suspect and you want to know exactly which
 screen cells the rule reads vs writes.
 
 ```
-./zahradnice-check explain programs/tetris/tetris.cfg --line 935
+./zahradnice-check explain programs/games/tetris/tetris.cfg --line 935
 ```
 
 Output:
 
 ```
-=== rule at programs/tetris/tetris.cfg:935 ===
+=== rule at programs/games/tetris/tetris.cfg:935 ===
   head     = ==vT~70
   lhs      = 'v'   (anchor char this rule rewrites)
   trigger  = 'T'
@@ -270,7 +270,7 @@ under specific multi-row clear configurations. The bug-hunting workflow:
 ```
 git checkout known-good
 make zahradnice-size
-./zahradnice programs/tetris/index.cfg --seed 17 --trace baseline.log
+./zahradnice programs/games/tetris/index.cfg --seed 17 --trace baseline.log
 # play through several line-clears, including the suspicious case
 # ESC out
 ```
@@ -301,7 +301,7 @@ Pipe it through `--explain` to decode what cells the rule reads and
 writes:
 
 ```
-./zahradnice-check explain programs/tetris/tetris.cfg --line 1842
+./zahradnice-check explain programs/games/tetris/tetris.cfg --line 1842
 ```
 
 From there, the trace events around step 1842 show what state the

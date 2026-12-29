@@ -78,7 +78,7 @@ When authoring friction occurs — a silent failure that cost real time, a tool 
 
 ## Reference programs
 
-For shape and idiom: `programs/snake/snake.cfg` (sprite-shift, grow-tail), `programs/life.cfg` (neighbour counting via context cells), `programs/tetris/tetris.cfg` (large hand-written program; generated counterpart via `src/gen/tetris_gen.cpp`), `demos/` (minimal teaching programs). Exception: if the user frames a task as a from-scratch exercise, do **not** read reference programs first — the friction signal is the point of the exercise.
+For shape and idiom: `programs/games/snake/snake.cfg` (sprite-shift, grow-tail), `programs/living/life.cfg` (neighbour counting via context cells), `programs/games/tetris/tetris.cfg` (large hand-written program; generated counterpart via `src/gen/tetris_gen.cpp`), `demos/` (minimal teaching programs). Exception: if the user frames a task as a from-scratch exercise, do **not** read reference programs first — the friction signal is the point of the exercise.
 
 ## Out of scope
 

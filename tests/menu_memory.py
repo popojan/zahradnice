@@ -83,20 +83,22 @@ def main():
 
     # One level: leave the main menu into a submenu, come back to it.
     ok &= check(binary, 'menu/submenu', [
-        ('ssssssssss', 0.3, 'Primes'),  # walk down to Primes
-        ('e', 1.0, None),               # into the primes submenu
-        ('q', 1.0, 'Primes'),           # ...and back out, still on Primes
+        ('sss', 0.3, 'Mathematics'),    # walk down
+        ('e', 1.0, 'Primes'),           # into the submenu, on its own default
+        ('q', 1.0, 'Mathematics'),      # ...and back out, still there
     ])
 
-    # Two levels, same mechanism: a sieve returns into the submenu on its
-    # own entry, and the submenu then returns into the main menu on its.
-    ok &= check(binary, 'menu/depth-2', [
-        ('ssssssssss', 0.3, 'Primes'),
+    # Three levels, same mechanism: a sieve returns into the submenu on its
+    # own entry, and the submenus then return on theirs.
+    ok &= check(binary, 'menu/depth-3', [
+        ('sss', 0.3, 'Mathematics'),
+        ('e', 1.0, 'Primes'),
         ('e', 1.0, 'Eratosthenes'),     # submenu opens on its own default
         ('sssss', 0.3, 'Umeo 2015'),
         ('e', RUN_S, None),             # run Umeo
         ('q', 1.0, 'Umeo 2015'),        # back into the submenu, on Umeo
-        ('q', 1.0, 'Primes'),           # back into the main menu, on Primes
+        ('q', 1.0, 'Primes'),           # one up, on Primes
+        ('q', 1.0, 'Mathematics'),      # and into the main menu
     ])
 
     print('----')

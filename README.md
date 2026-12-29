@@ -17,7 +17,7 @@ fun with type-0 grammars (or something like that)
 ```sh
 make                      # or: make zahradnice-size, for the small binary
 ./zahradnice              # opens the main menu
-./zahradnice programs/life.cfg --seed 42
+./zahradnice programs/living/life.cfg --seed 42
 make test                 # screen dumps, idle CPU, menu behaviour
 ```
 
@@ -27,31 +27,32 @@ where a program wires it, `F12` writes a screenshot, `ESC` always exits.
 
 ## Programs
 
-Access programs through the main menu (`programs/index.cfg`) or run directly:
+Access programs through the main menu (`programs/index.cfg`: games, places, living
+worlds, mathematics, a story) or run directly:
 
-* **flowers** (`programs/flowers.cfg`)
+* **flowers** (`programs/places/flowers.cfg`)
   * original intention
   * colorful terminal scenery inspired by [Prune](https://apps.apple.com/us/app/prune/id972319818) and [Tree.Bonsai](https://store.steampowered.com/app/875240/Tree_Bonsai/)
-* **snake** (`programs/snake/`)
+* **snake** (`programs/games/snake/`)
   * take on the classic [Snake game genre](https://en.wikipedia.org/wiki/Snake_(video_game_genre))
-* **life** (`programs/life-setup.cfg`)
+* **life** (`programs/living/life-setup.cfg`)
   * asynchronous version of [Conway's Game of Life](https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life)
-* **sokoban** (`programs/sokoban/`)
+* **sokoban** (`programs/games/sokoban/`)
   * classic [Sokoban](https://en.wikipedia.org/wiki/Sokoban) puzzle game
-* **high noon** (`programs/highnoon.cfg`)
+* **high noon** (`programs/games/highnoon.cfg`)
   * fake ZX Spectrum shoot 'em up [High Noon](https://spectrumcomputing.co.uk/entry/2315/ZX-Spectrum/High_Noon)
-* **tetris** (`programs/tetris/`)
+* **tetris** (`programs/games/tetris/`)
   * just to compare readability and sizes with [tinytetris](https://github.com/taylorconor/tinytetris)
-* **zen garden** (`programs/zen.cfg`)
+* **zen garden** (`programs/places/zen.cfg`)
   * meditative visual experience
-* **maze for two** (`programs/maze.cfg`)
+* **maze for two** (`programs/games/maze.cfg`)
   * two-player maze game
-* **hex** (`programs/hex/`)
+* **hex** (`programs/places/hex/`)
   * hex-grid world to walk around
 * **cubes**
   * a heap of cubes in orthographic view, built and dug with the mouse; the
     screen wraps, so its stairs lead up to where they started
-* **climb** (`programs/cubes/climb.cfg`)
+* **climb** (`programs/places/cubes/climb.cfg`)
   * walk those stairs yourself, while the heap grows
 * **mines**
   * minesweeper; the mines are on the screen, in the ink of their cover
@@ -60,7 +61,7 @@ Access programs through the main menu (`programs/index.cfg`) or run directly:
   * a sandpile that ends up the same in whatever order it topples, water finding
     its way through vanishing stones, the fifteen puzzle and Loyd's impossible one,
     a drunkard who makes every maze equally likely, and a Galton board
-* **primes** (`programs/primes/`)
+* **primes** (`programs/math/primes/`)
   * six ways to sieve, below
 * **evolution** (`experiments/`)
   * the research programs: forest fire, an evolving forest, a heritable
@@ -68,7 +69,7 @@ Access programs through the main menu (`programs/index.cfg`) or run directly:
 
 ## Prime sieves
 
-Six programs in `programs/primes/`, ordered by how far the divisor moves out
+Six programs in `programs/math/primes/`, ordered by how far the divisor moves out
 of the rule set — from a comb per divisor written into the grammar, to a
 divisor that is nothing but the height of a band of rows, to two automata
 that carry no notion of divisibility at all. The last two are implementations

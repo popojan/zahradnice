@@ -17,19 +17,19 @@ T = 'T' * 12
 HOLMES = 'T' * 200 + ''.join(c + 'T' for c in 'table') + 'T' * 300 + 'wTiTnTdT'
 # program, input. Cut at several places; not at `@R,C;`, so none with a mouse place
 CASES = [
-    ('programs/cubes/heap.cfg', 'gTTTTTTTT' * 60 + '~' + T + '~' + T + 'gTTTTTTTT' * 20),
-    ('programs/cubes/climb.cfg', 'T' * 1500 + 'gTTTz' * 200 + 'gTTTTwTeTgTTsTd' * 40),
-    ('programs/hex/index.cfg', 'TTBTTdTTsTT' * 20),
-    ('programs/life-steer.cfg', 'TTTTM' * 300),
-    ('programs/petri.cfg', 'iiiii' + 'TTTTeTTTTeoTTTTeTTTTepwfd' * 12),
-    ('programs/primes/04-packed.cfg', 'T' * 3000),
-    ('programs/primes/06-umeo.cfg', 'T' * 300),
-    ('programs/ants.cfg', 'T' * 1500),
-    ('programs/zen.cfg', 'TBMT' * 100),
-    ('programs/galton.cfg', 'M' * 5000),
-    ('programs/chase.cfg', 'T' * 2000),
-    ('programs/index.cfg', (T + 's') * 11 + 'e' + 'T' * 400 + 'q' + T),
-    ('programs/sokoban/index.cfg', T + 's' + T + 'e' + T + ('dTTTTsTTTTaTTTTwTTTT' * 5) + 'q' + T),
+    ('programs/places/cubes/heap.cfg', 'gTTTTTTTT' * 60 + '~' + T + '~' + T + 'gTTTTTTTT' * 20),
+    ('programs/places/cubes/climb.cfg', 'T' * 1500 + 'gTTTz' * 200 + 'gTTTTwTeTgTTsTd' * 40),
+    ('programs/places/hex/index.cfg', 'TTBTTdTTsTT' * 20),
+    ('programs/living/life-steer.cfg', 'TTTTM' * 300),
+    ('programs/living/petri.cfg', 'iiiii' + 'TTTTeTTTTeoTTTTeTTTTepwfd' * 12),
+    ('programs/math/primes/04-packed.cfg', 'T' * 3000),
+    ('programs/math/primes/06-umeo.cfg', 'T' * 300),
+    ('programs/living/ants.cfg', 'T' * 1500),
+    ('programs/places/zen.cfg', 'TBMT' * 100),
+    ('programs/math/galton.cfg', 'M' * 5000),
+    ('programs/living/chase.cfg', 'T' * 2000),
+    ('programs/index.cfg', (T + 's') * 2 + 'e' + T + 's' + T + 'e' + 'T' * 400 + 'q' + T + 'q' + T),
+    ('programs/games/sokoban/index.cfg', T + 's' + T + 'e' + T + ('dTTTTsTTTTaTTTTwTTTT' * 5) + 'q' + T),
     ('demos/story/study.cfg', HOLMES + 'oTwT' + 'T' * 300),
 ]
 
@@ -101,7 +101,7 @@ def main():
             print('%s picture/%s%s' % ('FAIL' if bad else 'PASS', prog, ': ' + bad if bad else ''))
         # the picture before stays
         two = os.path.join(tmp, 'two')
-        one = run('programs/ants.cfg', 'T' * 50, two)[1]
+        one = run('programs/living/ants.cfg', 'T' * 50, two)[1]
         run(None, 'T' * 50, two)
         good = open(two + '.pic~').read() == one != open(two + '.pic').read()
         ok &= good
@@ -110,7 +110,7 @@ def main():
         junk = os.path.join(tmp, 'junk')
         with open(junk, 'w') as f:
             f.write('my diary\n')
-        p = subprocess.run([BIN, 'programs/zen.cfg', '--input', 'T', '--save', junk], capture_output=True, cwd=REPO)
+        p = subprocess.run([BIN, 'programs/places/zen.cfg', '--input', 'T', '--save', junk], capture_output=True, cwd=REPO)
         good = p.returncode == 1 and open(junk).read() == 'my diary\n'
         ok &= good
         print('%s picture/another file is not written over' % ('PASS' if good else 'FAIL'))

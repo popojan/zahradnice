@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate programs/primes/04-packed.cfg -- packed static counter sieve.
+"""Generate programs/math/primes/04-packed.cfg -- packed static counter sieve.
 
 The line so far:
   primes   divisors hardcoded, magnitude = column
@@ -378,7 +378,7 @@ add(' @@@')
 add('')
 
 path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                    '..', 'programs', 'primes', '04-packed.cfg')
+                    '..', 'programs', 'math', 'primes', '04-packed.cfg')
 with open(path, 'w') as fh:
     fh.write('\n'.join(out))
 print('wrote %s  base=%d digits=%d pitch=%d  %d rules'

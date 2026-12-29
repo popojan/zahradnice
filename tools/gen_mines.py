@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Generate programs/mines.cfg -- a minefield that hides in its own ink.
+"""Generate programs/games/mines.cfg -- a minefield that hides in its own ink.
 
 A cell is three characters: value, lane, corner. The value of a covered cell
 is on the screen from the start, a letter printed in the colour of the cover.
 The lane is where news travels: "everything up to here is solved" from the
 first cell to the last, and then the outcome back through all of them.
 
-python3 tools/gen_mines.py > programs/mines.cfg
+python3 tools/gen_mines.py > programs/games/mines.cfg
 """
 
 HIDDEN = 'abcdefghi'            # covered, with 0..8 mines around

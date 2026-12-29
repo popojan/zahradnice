@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""programs/cubes: whatever happens to it, the screen stays a heap of cubes.
+"""programs/places/cubes: whatever happens to it, the screen stays a heap of cubes.
 
 Random growth, mouse edits and trips to still.cfg and back; then everything
 settles and each block must be a legal state for its slant, each triangle must
@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 HEADLESS = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else './zahradnice-headless')
 CFG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                   'programs', 'cubes', 'heap.cfg')
+                   'programs', 'places', 'cubes', 'heap.cfg')
 CLIMB = CFG.replace('heap', 'climb')
 MENU = CFG.replace('cubes' + os.sep + 'heap', 'index')
 STATES = {'\\': {'█▄▄ ': 'TL', ' ▀▀█': 'LT', ' TT ': 'TT', '█LL█': 'LL', '█RR█': 'RR'},
@@ -180,7 +180,7 @@ with ThreadPoolExecutor(4) as pool:
     failed += not ok
     print('%s climb/met every height%s' % ('PASS' if ok else 'FAIL', '' if ok else ': %s' % met))
     # from the menu, whose letters are matter as well
-    for name, entry, size in (('Cubes', 13, (24, 80)), ('Climb', 14, (24, 80)), ('Climb', 14, (33, 97))):
+    for name, entry, size in (('Cubes', 3, (24, 80)), ('Climb', 4, (24, 80)), ('Climb', 4, (33, 97))):
         out = run(size, 1, 'TTTT' + 's' * entry + 'e' + 'T' * 9000 + 'gTTTTTTTTTTz' * 1500 + 'T' * 300,
                   MENU)
         me, ground = lift(out, size)

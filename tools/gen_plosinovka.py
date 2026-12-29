@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate programs/plosinovka.cfg -- a platformer whose world has no end.
+"""Generate programs/games/plosinovka.cfg -- a platformer whose world has no end.
 
-python3 tools/gen_plosinovka.py > programs/plosinovka.cfg
+python3 tools/gen_plosinovka.py > programs/games/plosinovka.cfg
 """
 
 # --- the feel of a jump: rows, and ticks on the way up; the way down mirrors it

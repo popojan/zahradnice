@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""programs/mines.cfg played to the end, against a referee that can count.
+"""programs/games/mines.cfg played to the end, against a referee that can count.
 
 Every hidden number is the number of mines around it; opening every safe cell
 wins, and nothing short of that does; a mine ends it; a flag protects its cell
@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 HEADLESS = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else './zahradnice-headless')
 CFG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                   'programs', 'mines.cfg')
+                   'programs', 'games', 'mines.cfg')
 SETTLE = 'TTW' * 3000           # the slow clock runs while the field is laid, too
 WAVE = ('W' * 40 + 'T' * 40) * 60
 
