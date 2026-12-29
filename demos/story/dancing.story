@@ -122,10 +122,7 @@ He tosses a sheet of [paper] upon the table, and turns once more to his
 chemical analysis.
 
 == paper
-# python3 tools/dancing_men.py AM HERE ABE SLANEY
-|\o   o  \o  \o/  o/ \o/▸\o  \o/ \o/▸ o   o  \o   o/ \o/  o
-| |- /|\▸ |\  |  -|   |   |-  |   |  -|- -|\  |- /|   |  /|-
-|/ \ / \ / \ / \ / \ / \ / \ | | / \ / \ / \ / \ / \ / \ / \
+:AM HERE ABE SLANEY
 
 It is a page torn from a notebook, and the men are drawn in pencil. A few
 of them hold [flags]. Some are quite [alike].
@@ -191,10 +188,7 @@ in her eyes. That's why I want to sift the matter to the bottom.”
 Holmes holds the paper up to the [light].
 
 == light
-# python3 tools/dancing_men.py AM HERE ABE SLANEY
-|\o   o  \o  \o/  o/ \o/▸\o  \o/ \o/▸ o   o  \o   o/ \o/  o
-| |- /|\▸ |\  |  -|   |   |-  |   |  -|- -|\  |- /|   |  /|-
-|/ \ / \ / \ / \ / \ / \ / \ | | / \ / \ / \ / \ / \ / \ / \
+:AM HERE ABE SLANEY
 
 The sunlight shines full upon it. He examines it for some time, and then,
 folding it carefully up, he places it in his pocket-book.
@@ -377,5 +371,245 @@ Cubitt, of the dancing men? He was to reach Liverpool Street at
 one-twenty. I gather from his wire that there have been some new
 incidents of importance.”
 
-Down in the street a hansom pulls up.
+Down in the street a hansom pulls [up -> second].
+
+== second
+Your Norfolk squire has come straight from the station. He is looking
+worried and depressed, with tired eyes and a lined forehead.
+
+“It's getting on my nerves, this business, Mr. Holmes,” says he, and
+sinks, like a wearied man, into an [armchair].
+
+-- armchair
+“It's bad enough to feel that you are surrounded by unseen, unknown folk,
+who have some kind of design upon you. But when, in addition to that, you
+know that it is just killing your [wife -> inches] by inches, then it
+becomes as much as flesh and blood can endure.”
+
+-- inches
+“Has she said anything yet?”
+
+“No, Mr. Holmes, she has not. And yet there have been times when the poor
+girl has wanted to [speak].”
+
+== speak
+“She has spoken about my old family, and our reputation in the county,
+and our pride in our unsullied honour, and I always felt it was leading
+to the [point]. But somehow it turned off before we got there.”
+
+-- point
+“But you have found out something for yourself?”
+
+“A good deal, Mr. Holmes. I have several fresh dancing men pictures for
+you to examine, and, what is more important, I have seen the [fellow].”
+
+-- fellow
+“What, the man who draws them?”
+
+“Yes, I saw him at his work. But I will tell you everything in [order].”
+
+== order
+“When I got back after my visit to you, the very first thing I saw next
+morning was a fresh crop of dancing men. They had been drawn in chalk
+upon the black wooden door of the toolhouse, which stands beside the lawn
+in full view of the front windows. I took an exact copy, and here it is.”
+
+:AT ELRIGES
+
+“Excellent!” says Holmes. “Excellent! Pray [continue].”
+
+== continue
+“When I had taken the copy I rubbed out the marks, but two mornings later
+a fresh inscription had appeared.”
+
+:COME ELSIE
+
+Holmes rubs his [hands], and chuckles with delight.
+
+-- hands
+“Three days later a message was left scrawled upon paper, and placed
+under a pebble upon the [sundial -> night]. The characters are exactly
+the same as the last one.”
+
+== night
+“After that I determined to lie in wait, so I got out my revolver and I
+sat up in my study, which overlooks the lawn and garden. About two in the
+morning I was seated by the window, all being dark save for the moonlight
+outside, when I heard [steps] behind me.”
+
+-- steps
+“There was my wife in her dressing-gown. She implored me to come to bed.
+I told her frankly that I wished to see who it was who played such absurd
+tricks upon us. She answered that it was some senseless practical
+[joke].”
+
+-- joke
+“‘If it really annoys you, Hilton, we might go and travel, you and I, and
+so avoid this nuisance.’ And suddenly, as she spoke, I saw her white face
+grow whiter yet in the [moonlight].”
+
+== moonlight
+“Her hand tightened upon my shoulder. Something was moving in the shadow
+of the toolhouse. I saw a dark, creeping [figure], which crawled round
+the corner and squatted in front of the door.”
+
+-- figure
+“Seizing my [pistol], I was rushing out, when my wife threw her arms
+round me and held me with convulsive strength. At last I got clear, but
+by the time I had opened the door and reached the house the creature was
+gone.”
+
+-- pistol
+“He had left a trace of his presence, for there on the door was the very
+same arrangement of dancing men which had already twice appeared. And yet
+he must have been there all the time. When I examined the door again in
+the [morning], there were some more pictures under the line which I had
+already seen.”
+
+== morning
+“It is very short, but I made a copy of it, and here it is.”
+
+:NEVER
+
+“Tell me,” says Holmes, and you can see by his eyes that he is much
+excited, “was this a mere addition to the first, or did it appear to be
+entirely [separate]?”
+
+-- separate
+“It was on a different panel of the door.”
+
+“Excellent! This is far the most important of all for our purpose. It
+fills me with [hopes].”
+
+== hopes
+“I was angry with my wife that night, for having held me back when I
+might have caught the skulking rascal. She said that she feared that I
+might come to harm. For an instant it crossed my mind that perhaps what
+she really feared was that he might come to harm, for I could not doubt
+that she [knew] who this man was, and what he meant by these strange
+signals.”
+
+-- knew
+“My own inclination is to put half-a-dozen of my farm lads in the
+shrubbery, and when this fellow comes again to give him such a [hiding]
+that he will leave us in peace.”
+
+-- hiding
+“I fear it is too deep a case for such simple remedies. How long can you
+stay in London?”
+
+“I must go back to-day. I would not leave my wife alone all night for
+[anything].”
+
+== anything
+“I think that it is very likely that I shall be able to pay you a visit
+shortly, and to throw some light upon your case.”
+
+Holmes preserves his calm professional manner until your visitor has left
+you. The moment that his broad back has disappeared through the door, he
+rushes to the table, and lays out all the slips of [paper -> slips] in
+front of him.
+
+-- slips
+He covers sheet after sheet with figures and letters. Sometimes he
+whistles and sings at his work. Sometimes he sits for long spells with a
+furrowed brow and a vacant eye. He has evidently forgotten your presence.
+
+There are [copies] on your side of the table as well. Or you could [wait
+-> hours] until he has done.
+
+== copies
+? tonight hours AM HERE ABE SLANEY | AT ELRIGES | COME ELSIE | NEVER
+
+# --- as it was
+
+== hours
+For two hours you watch him. Finally he springs from his chair with a cry
+of satisfaction, and walks up and down the room, rubbing his hands
+together. Then he writes a long [telegram] upon a cable form.
+
+-- telegram
+“If my answer to this is as I hope, you will have a very pretty case to
+add to your collection, Watson. I expect that we shall be able to go down
+to Norfolk to-morrow.”
+
+But there is a delay in that [answer].
+
+-- answer
+Two days of impatience follow, during which Holmes pricks up his ears at
+every ring of the bell. On the evening of the second there comes a
+[letter -> frieze] from Hilton Cubitt.
+
+== frieze
+All is quiet with him, save that a long inscription has appeared that
+morning upon the pedestal of the sundial.
+
+:ELSIE PREPARE / TO MEET THY GOD
+
+Holmes bends over this grotesque frieze for some minutes, and then
+suddenly springs to his feet, with an exclamation of surprise and dismay.
+His face is haggard with [anxiety].
+
+== anxiety
+“We have let this affair go far enough. Is there a train to North Walsham
+to-night?”
+
+You turn up the [timetable].
+
+-- timetable
+The last has just gone.
+
+“Then we shall breakfast early, and take the very first in the [morning
+-> station]. Our presence is most urgently needed.”
+
+== station
+You have hardly alighted at North Walsham, and mentioned the name of your
+destination, when the station-master hurries towards you.
+
+“I suppose that you are the detectives from [London]?”
+
+-- london
+“What makes you think such a thing?”
+
+“Because Inspector Martin from Norwich has just passed through. But maybe
+you are the surgeons. She's not dead, or wasn't by last accounts.”
+
+Holmes's brow is dark with anxiety. “We have heard [nothing] of what has
+passed there.”
+
+-- nothing
+“It's a terrible business. They are shot, both Mr. Hilton Cubitt and his
+wife.”
+> end
+
+# --- as it might have been
+
+== tonight
+“Abe Slaney,” reads Holmes, “at Elrige's.” He looks at your sheet, and
+then at his own, and then for rather a long time at you.
+
+“I had got as far as the name of the lady,” says he. “I never get your
+[limits], Watson.”
+
+-- limits
+“An American name. A letter from America, that was thrown into the fire.
+He asks her to come, and she answers him in one word. But a man who has
+crossed an ocean to ask does not go home for one [word -> ocean].”
+
+-- ocean
+“I had meant to send a cable to New York, and to wait for the answer. We
+shall send it, but we shall not wait. Is there a [train] to North Walsham
+to-night?”
+
+== train
+You turn up the timetable. There is one, if you leave this minute.
+
+“Bring your [revolver], Watson.”
+
+-- revolver
+It is dark when you alight at North Walsham. The station-master holds up
+his lantern, and looks at the two of you.
+
+No, sir, he has heard of nothing amiss at Ridling Thorpe Manor. Why,
+should he have?
 > end

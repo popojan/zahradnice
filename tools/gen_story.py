@@ -6,6 +6,9 @@
     ++ desk             goes on below; all words above can still be typed
     Text with a [word], or a [word -> paragraph]. An empty line is an empty row.
     |a line drawn just as it stands
+    :A MESSAGE          in dancing men (tools/dancing_men.py)
+    ? done gone A MESSAGE | ANOTHER     nothing but these, to be read by the player;
+                        then goes to `done`, or to `gone` if the player gives up
     > visitor if desk, not wife     goes there by itself, once, when these have
                         (not) been read; in force until the text goes dim
     > end               the story may end here
@@ -23,6 +26,7 @@ import re
 import sys
 import textwrap
 
+import dancing_men
 from gen_galton import rule
 
 # Blanks, all different; none is white space to C, or the parser would lose them
@@ -38,7 +42,7 @@ BACKSPACE = '\u0107\x7f\b'             # curses calls the key 0x107; or it comes
 BEGUN, LAST = 2**20, 2**50      # weights: a new word has 1. No rule for letters sees a word end
 LIVE, TYPING, DIM, BLACK = '70', '30', 'd0', '00'
 
-Link = collections.namedtuple('Link', 'word cells to')
+Link = collections.namedtuple('Link', 'word cells to keys')
 Auto = collections.namedtuple('Auto', 'to yes no')
 # Live paragraphs, their links that are spent, what has been read, > in force, the
 # row of the pen, and the one it had under the paragraph that opened the page
@@ -48,12 +52,19 @@ Place = collections.namedtuple('Place', 'live used read watch pen opening')
 class Paragraph:
     def __init__(self, kind, name, number):
         self.kind, self.name, self.text, self.links, self.auto = kind, name, [], [], []
-        self.ending = False
+        self.ending, self.puzzle = False, None
         self.up, self.down, self.wipe = (chr(COURIER + 3 * number + i) for i in range(3))
-        self.number = {(0, NUMBER + i): COUNT[number // len(COUNT) ** i % len(COUNT)] for i in range(3)}
+        # in blanks that no puzzle rewrites
+        self.number = {(0, NUMBER + i): COUNT[6 + number // 4 ** i % 4] for i in range(4)}
 
     def set(self):
         """Break the lines; cells are counted from the row above the text."""
+        if self.puzzle:
+            assert self.kind == '==' and not self.text and not self.auto, self.name + ': a puzzle has a page of its own'
+            self.height = self.puzzle.height
+            self.cells = {(r, LEFT + c): ch for (r, c), ch in self.puzzle.cells.items()}
+            self.links = [Link('', [], to, keys) for to, keys in self.puzzle.exits]
+            return
         while self.text and not self.text[-1]:
             self.text.pop()
         blocks = []             # prose, an empty row, or a drawn line
@@ -88,7 +99,7 @@ class Paragraph:
                 assert word.isalpha() and 1 < len(word) <= len(COUNT) and plain[at - 1:at] in ('', ' '), \
                     '%s: cannot type "%s"' % (self.name, word)
                 self.links.append(Link(word.lower(), [(where[at + i], ch) for i, ch in enumerate(word)],
-                                       m[2] or word.lower()))
+                                       m[2] or word.lower(), word.lower()))
 
 
 class Story:
@@ -106,6 +117,11 @@ class Story:
                 asks = [w.split() for w in (m[2] or '').split(',') if w.strip()]
                 p.auto.append(Auto(m[1], frozenset(w[-1] for w in asks if w[0] != 'not'),
                                    frozenset(w[-1] for w in asks if w[0] == 'not') | {m[1]}))
+            elif line.startswith('?'):
+                done, gone, texts = line[1:].split(None, 2)
+                p.puzzle = dancing_men.Puzzle(done, gone, [m.strip() for m in texts.split('|')])
+            elif line.startswith(':'):
+                p.text += ['|' + row for row in dancing_men.lines(line[1:].strip())]
             elif p and not line.startswith('#') and (line.strip() or p.text):
                 p.text.append(line.rstrip() if line[:1] == '|' else line.strip())
         self.start = next(iter(self.all.values()))
@@ -169,7 +185,7 @@ class Story:
             story = ' '.join(n for n, _ in self.path[at])
             autos, words = self.autos(at), self.words(at)
             assert len(autos) < 2, 'two > at once: %s after %s' % (' '.join(a.to for a in autos), story)
-            firsts = collections.Counter(k.word[0] for _, _, k in words)
+            firsts = collections.Counter(k.word[0] for _, _, k in words if k.word)
             assert not firsts or max(firsts.values()) == 1, 'words with one first letter: %s after %s' % (
                 ' '.join(k.word for _, _, k in words), story)
             self.ways[at] = [((a.to, None), self.step(at, a.to)) for a in autos] or [
@@ -234,6 +250,8 @@ def generate(story, wipe=20):
     sent = {}
     for p in every:
         for k in p.links:
+            if not k.word:
+                continue
             (r, start), n = k.cells[0][0], len(k.word)
             line = tuple(sorted((c, ch) for (y, c), ch in p.cells.items() if y == r and ch not in ' !%'))
             to = sent.setdefault((start, n, line), k.to)
@@ -281,17 +299,26 @@ def generate(story, wipe=20):
     for p in every:
         end = p.height + 2      # the new row of the pen, from the courier
         cells = {(r + 1, c): ch for (r, c), ch in p.cells.items()}
-        cells.update({(r + 2, TEXT): MARK for r in range(p.height) if p.links})
+        cells.update({(r + 2, TEXT): MARK for r in range(p.height) if p.links and not p.puzzle})
         cells.update({(r + 1, c - 1): COUNT[0] for k in p.links for (r, c), _ in k.cells[:1]})
         cells.update({(1, WAY): '~', (end, WAY): MARK,
                       **({(1, HOME): DIMMER} if p.kind == '--' else {(end, HOME): TOKEN})})
         if p.kind == '==':
             cells[end, OPENING] = MARK
+        if p.puzzle:
+            cells.update({(r + 1, LEFT + c): ch for (r, c), ch in p.puzzle.marks(COUNT).items()})
         if p.name in story.dims:
             cells.update({(end, c): ch for (_, c), ch in p.number.items()})
         room = {(r + 1, FLOOR): '~' for r in range(p.height + 1)} if p.name in story.full else {}
         add(WAY, {(1, WAY): MARK, **room, **({(-1, WAY): MARK} if p.kind == '==' else {})}, cells,
             head(p.down, 'T', ink=LIVE))
+
+    for p in every:
+        if p.puzzle:
+            say('to be read: ' + p.name)
+            for name in p.puzzle.exits:
+                assert story.all[name[0]].kind == '==', name[0] + ': after a puzzle comes a new page'
+            p.puzzle.rules(add, head, COUNT, WAY - LEFT, [story.all[to].up for to, _ in p.puzzle.exits])
 
     say('the token goes home; after -- it leaves signs, which turn the text dim')
     add(HOME, {(-1, HOME): '~'}, {(-1, HOME): '*'}, head(TOKEN, 'T'))

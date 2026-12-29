@@ -107,8 +107,8 @@ def visit(args):
     story = gen.Story(source)
     path = story.path[place]
     def typed(word):
-        return ''.join(c + 'T' for c in word)
-    keys = ''.join(typed(story.all[w[0]].links[w[1]].word) for _, w in path[done:] if w) + WAIT
+        return ''.join(c + 'TTTT' for c in word)
+    keys = ''.join(typed(story.all[w[0]].links[w[1]].keys.replace(' ', '~')) for _, w in path[done:] if w) + WAIT
     shown, used = model(story, path)
     want, words = {}, []
     for r, name, live in shown:
@@ -118,12 +118,14 @@ def visit(args):
             if ch != ' ':
                 want[r + y, x] = ch, live and (y, x) not in dim
         words += [(k.word, [(r + y, x) for (y, x), _ in k.cells])
-                  for i, k in enumerate(p.links) if live and (name, i) not in used]
+                  for i, k in enumerate(p.links) if live and (name, i) not in used and k.word]
     where = '%s after %s' % (path[-1][0] if path else 'start', ' '.join(n for n, _ in path[:-1]))
     got = screen(cfg, keys, before, after)
     if {p: x[0] for p, x in got.items()} != {p: x[0] for p, x in want.items()}:
         return 'text differs at ' + where
     inks = {(want[p][1], x[1]) for p, x in got.items()}
+    if story.all[shown[-1][1]].puzzle:      # one of the men is chosen, and shines
+        return None
     if len(inks) != len({a for a, _ in inks}) or len({b for _, b in inks}) != len(inks):
         return 'colours differ at %s: %s' % (where, inks)
     if len(words) != len(story.words(place)):
@@ -146,6 +148,39 @@ def visit(args):
                 if a != b or sum(a[p] != got[p] for p in got) != len(one) + len(two) - 2:
                     return '"%s" and "%s" get in the way of each other at %s' % (one, two, where)
     return None
+
+
+def puzzle(cfg, story, name, before):
+    """The page of the dancing men, from its picture: every letter goes under all who
+    look alike and nowhere else, a wrong one can be taken back, Holmes asks about
+    what is missing, and all right is told from nearly right."""
+    p = story.all[name].puzzle
+
+    def look(known, more=''):
+        keys = ''.join(known.get(c, '').lower() + ' ' for c in p.letters) + more
+        got = screen(cfg, ''.join(c + 'TTTT' for c in keys.replace(' ', '~')), before)
+        at = lambda r, c: got.get((gen.TOP + r, gen.LEFT + c), (' ',))[0]
+        slots = {c: {at(*s) for s in ps} for c, ps in p.slots.items()}
+        men = all(at(*q) == ch for m in p.men.values() for q, ch in m.items())
+        note = ' '.join(''.join(at(p.notes + y, x) for x in range(60)).strip() for y in range(3)).strip()
+        return slots, men, note
+
+    known = {}
+    for letter, hint in p.HINTS + [(None, None)]:
+        slots, men, note = look(known, '1')
+        if not men or slots != {c: {known.get(c, '_')} for c in p.letters}:
+            return 'letters go astray with %s known' % ''.join(known)
+        if hint and note != ' '.join(hint.split()):
+            return 'with %s known Holmes says: %s' % (''.join(known), note)
+        known.update({c: c for c in {'E': 'E', 'N': 'NVR', 'L': 'LSI', 'C': 'COM', 'A': 'AHBY'}.get(letter, 'TG')})
+    if set(known) != set(p.letters) or look(known)[2] != p.SOLVED:
+        return 'solved, and nobody says so'
+    if look({**known, 'T': 'G', 'G': 'T'})[2] == p.SOLVED:
+        return 'a wrong reading is taken for the right one'
+    if look({}, 'q\x7f')[0] != {c: {'_'} for c in p.letters}:
+        return 'a letter cannot be taken back'
+    # from the first back to the last
+    return None if look({}, ',x')[0][p.letters[-1]] == {'X'} else 'the round of men is broken'
 
 
 def main():
@@ -185,6 +220,10 @@ def main():
                     picture[came] = '%s-%d-%d' % (cfg, depth, i), depth
                     todo.append((source, cfg, at, before, done, picture[came][0]))
                 bad += [b for b in pool.map(visit, todo) if b]
+            for n, p in story.all.items():
+                if p.puzzle:
+                    before = next(f for way, (f, _) in picture.items() if way and way[-1][0] == n)
+                    bad += [b for b in [puzzle(cfg, story, n, before)] if b]
             ok &= not bad
             print('%s %s: %d places, each with a way to an end%s'
                   % ('FAIL' if bad else 'ok  ', name, len(places),
