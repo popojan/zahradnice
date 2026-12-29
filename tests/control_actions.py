@@ -83,6 +83,17 @@ def main():
     check('SPACE swallows the ticks after it', paused, 201)
     check('SPACE again lets them through', resumed, 211)
 
+    # A restart leaves only the starting symbols, and if the program was
+    # paused nothing else will appear: the keys must work from there.
+    for prog, again in ((ANTS, 'x'), ('programs/chase.cfg', 'x'),
+                        ('programs/primes/04-packed.cfg', 'c')):
+        stopped = 'T' * 2000 + '~' + again
+        base, _ = run(binary, prog, stopped)
+        n, _ = run(binary, prog, stopped + '~' + 'T' * 50)
+        check('%s: restarted while paused, SPACE resumes' % prog, n - base, 51)
+        n, _ = run(binary, prog, stopped + 'q' + '~' + 'T' * 50)
+        check('%s: ... and q quits' % prog, n - base, 1)
+
     # #program switching, and the menu that is re-entered on the entry you
     # left through: walk to Ants, run it, come back.
     trace = os.path.join(REPO, 'tests', '.control_actions.trace')

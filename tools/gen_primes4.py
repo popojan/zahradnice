@@ -44,16 +44,22 @@ BASE**ceil(NDIG/2) are given a record -- every composite in range has a prime
 factor at most its own square root, so the rest would cost per candidate and
 cross out nothing.  That bound is a digit-width test, not a count, so it needs
 no counter: "the top NDIG-HALF digits of the candidate are zero".  Without it
-a taller screen is a linearly SLOWER one (measured: 3.2x at 24x80).
+a taller screen is a linearly SLOWER one (measured: 3.2x at 24x80).  An odd
+NDIG tests one digit more, against the leading digit of the root itself.
+
+NDIG is free, time is not: a pass costs a step per record, so 4 digits halt
+after half a million rules, 5 after some seven million, 6 past a hundred.  The
+screen must hold the records, too (5 digits: 78 of them; 24x80 holds 105).
 
 python3 tools/gen_primes4.py [BASE [NDIG]]
 """
 
+import math
 import os
 import sys
 
 BASE = int(sys.argv[1]) if len(sys.argv) > 1 else 10
-NDIG = int(sys.argv[2]) if len(sys.argv) > 2 else 4
+NDIG = int(sys.argv[2]) if len(sys.argv) > 2 else 5
 assert 2 <= BASE <= 36 and NDIG >= 1   # head glyphs are punctuation,
 # digits are 0-9a-z; past 36 the alphabet would need remapping too
 
@@ -264,7 +270,10 @@ for v in range(BASE):
 # The test needs no counter and no comparator: p < BASE**HALF is exactly
 # "the top NDIG-HALF digits of the candidate are zero", and the copy walk
 # ends at P_END, a fixed offset from every register digit.
-HALF = (NDIG + 1) // 2         # ceil, so odd NDIG keeps a few spare records
+HALF = (NDIG + 1) // 2
+# ... for even NDIG. For odd, BASE**HALF overshoots the root by sqrt(BASE), so
+# digit HALF-1 must also be at most the root's own leading digit.
+LEAD = math.isqrt(BASE ** NDIG - 1) // BASE ** (HALF - 1)
 HIGH = [i for i in range(HALF, NDIG)]          # digits that must all be zero
 MSB = NDIG - 1
 REG_AT = {i: (0, -i - 2) for i in range(NDIG)}  # register digit i, from P_END
@@ -277,8 +286,14 @@ for v in range(BASE):
     if MSB in HIGH and v != 0:
         continue                                  # handled by the skip rules
     keep = {REG_AT[i]: DIG[0] for i in HIGH if i != MSB}
-    rule({(0, K2D): DIG[v], (0, -1): '%', **keep}, GO_ALLOC,
-         lhs='"', rep=DIG[v], fore='G', ctx=PRIME, ctxrep=COMP)
+    if not HIGH or LEAD == BASE - 1:
+        rule({(0, K2D): DIG[v], (0, -1): '%', **keep}, GO_ALLOC,
+             lhs='"', rep=DIG[v], fore='G', ctx=PRIME, ctxrep=COMP)
+        continue
+    for w in range(BASE):
+        rule({(0, K2D): DIG[v], (0, -1): '%', **keep,
+              REG_AT[HALF - 1]: DIG[w]}, GO_ALLOC if w <= LEAD else GO_NEXT,
+             lhs='"', rep=DIG[v], fore='G', ctx=PRIME, ctxrep=COMP)
 
 if HIGH:
     add('# --- too big to divide anything in range: print it, skip the')
@@ -355,9 +370,9 @@ for v in range(BASE):
 add('# --- controls (engine actions need a rule to fire them: #17) ---')
 add('# A head is only ever in ONE of its many states, so anchoring a control')
 add('# solely on head glyphs makes the key work only sometimes. Anchor it on')
-add('# the seeded scenery too -- that is always on screen.')
-for act, key in (('Z', '~'), ('C', '|'), ('Q', 'q')):
-    for cur in ('>', '<', FIRST):
+add('# the seeded scenery too, and on the seed for the moment before setup.')
+for act, key in (('Z', '~'), ('C', 'c'), ('Q', 'q')):
+    for cur in ('S', '>', '<', FIRST):
         add(header(sound=act, lhs=cur, trig=key))
 add(' @@@')
 add('')

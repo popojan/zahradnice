@@ -273,7 +273,11 @@ emit('# ... and the anchor cell, held out of the mound until the end, becomes')
 emit('# the last brick of it.')
 rule([header('=', 'W', 'T', NEST, FG_NEST, BG, score=0, weight=DRAW)], {}, {})
 
-emit('# Keys.  Anchored on the nest, the one thing never eaten or moved.')
+emit('# Keys.  Anchored on the nest, the one thing never eaten or moved, and on')
+emit('# the seed, which is all there is after a restart.')
+rule([header('R', 'Z', 'q', 'Z', FG_NEST, BG),
+      header('C', 'Z', 'x', 'Z', FG_NEST, BG),
+      header('P', 'Z', '~', 'Z', FG_NEST, BG)], {}, {})
 rule([header('R', NEST, 'q', NEST, FG_NEST, BG),
       header('C', NEST, 'x', NEST, FG_NEST, BG),
       header('P', NEST, '~', NEST, FG_NEST, BG)], {}, {})
