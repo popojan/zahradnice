@@ -68,6 +68,14 @@ def case(job):
     expect('lost', all(v[1] == '.' for v in end.values())
            and all(end[k][0] == '*' for k in mines))
 
+    # SPACE is a click on any covered cell: one of them, mines included, flags not
+    flags = ''.join(click(k, 'r') for k in mines)
+    end = play(size, seed, flags + ('~' + 'T' * 300) * len(field) + SETTLE + WAVE)
+    expect('SPACE spares flags', all(v[1] == '"' for v in end.values()))
+    end = play(size, seed, '~' * len(field) + SETTLE + WAVE)
+    expect('SPACE finds mines', any(v[0] == '*' for v in end.values())
+           and not any(v[1] == '"' for v in end.values()))
+
     some = mines[:3] + safe[:3]
     flag = ''.join(click(k, 'r') for k in some)
     end = play(size, seed, flag + ''.join(click(k, 'l') for k in some))
