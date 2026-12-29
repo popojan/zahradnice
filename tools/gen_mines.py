@@ -71,7 +71,7 @@ print('''\
 #mouse right r
 #sound B sounds/shot.wav
 #control C clear
-#control Q return
+#control Q return index.cfg
 
 ^
 ^Sul

@@ -120,9 +120,7 @@ int run_headless_input(const HeadlessOptions& opts) {
     // event loop and reloading. Without this the actions were parsed, applied
     // and logged, and then silently dropped -- `q` did not quit and `x` did
     // not clear, which made every control key untestable.
-    struct Frame { std::string path; wchar_t key; };
-    std::vector<Frame> caller_stack;
-    wchar_t pending_param = 0;      // key handed to the next start(), then spent
+    std::string came_from;          // the program just left, for the next start()
     bool clear_screen = true;       // the first load clears; a switch composes
     bool paused = false;
     int score = 0;
@@ -195,8 +193,8 @@ int run_headless_input(const HeadlessOptions& opts) {
         w.reset(g, opts.rows, opts.cols);
         w.init(clear_screen);
         clear_screen = false;
-        w.start(pending_param);
-        pending_param = 0;
+        w.start(came_from.empty() ? 0 : entry_key(g, config, came_from));
+        came_from.clear();
 
         Grammar2D::Rule rule = {};
         rule.lhsa = last_lhsa;
@@ -254,7 +252,6 @@ int run_headless_input(const HeadlessOptions& opts) {
             if (rule.load && rule.sound != 0) {
                 auto it = g.program_paths.find(rule.sound);
                 if (it != g.program_paths.end()) {
-                    caller_stack.push_back({config, rule.sound});
                     config = zg::resolve_program_path(it->second, config);
                     break;
                 }
@@ -271,23 +268,10 @@ int run_headless_input(const HeadlessOptions& opts) {
                     w.init(true);
                     w.reset(g, opts.rows, opts.cols);
                     w.start();
-                } else if (action == "reset") {
-                    if (!caller_stack.empty()) {
-                        config = caller_stack[0].path;
-                        caller_stack.clear();
-                        break;
-                    }
-                } else if (action == "return") {
-                    if (!caller_stack.empty()) {
-                        config = caller_stack.back().path;
-                        pending_param = caller_stack.back().key;
-                        caller_stack.pop_back();
-                    } else {
-                        config = "quit";   // nothing to return to
-                    }
-                    break;
-                } else if (action == "quit") {
-                    config = "quit";
+                } else if (const std::string to = leave_for(action, config, initial_config);
+                           !to.empty()) {
+                    if (to != config) came_from = config;
+                    config = to;
                     break;
                 }
             }

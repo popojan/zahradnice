@@ -66,10 +66,11 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 **Program locations:**
 - `/programs/` - Main game collection (~50+ programs)
 - `/programs/<name>/` - A collection: `index.cfg` is its submenu, siblings are the
-  programs it launches (`sokoban`, `primes`). A submenu uses `#control Q return`,
-  so `q` always goes one level up; only the top-level menu quits.
+  programs it launches (`sokoban`, `primes`). There is no call stack: every program
+  names the menu it belongs under, `#control Q return ../index.cfg`, so `q` always goes
+  one level up; the top-level menu quits, and so does the program given on the command line.
   Menus are **persistent**: they declare `^<default><v><h>?`, and on a `return` the
-  engine plants the `#program` key of the entry that was launched there instead of
+  engine plants the `#program` key of the program just left there instead of
   the default (see GRAMMAR.md, "Caller-supplied starting symbols"). One decode rule
   per entry turns that key into the frame anchor plus the cursor's row, so quitting
   a program lands back on its own entry — at any depth, with no state in the menu.

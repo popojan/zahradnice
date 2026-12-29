@@ -89,7 +89,7 @@ keyboard, so timing events stop happening while keys still arrive. Headless it
 means the same thing — a `#timing` trigger in the input script is skipped while
 paused, a key is not — which is what lets a script unpause.
 
-`quit`, and `return` with an empty call stack, end the run: remaining input is
+`quit`, and `return` in the program the run began with, end the run: remaining input is
 not consumed, and the event count in the summary reflects that.
 
 Sounds are the exception: `#sound` is parsed and the rule's sound character is

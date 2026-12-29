@@ -149,7 +149,7 @@ add('#help Eratosthenes: divisors live in the rules   space=pause  c=restart  q=
 add('#timing T 10')
 add('#control Z pause')
 add('#control C clear')
-add('#control Q return')
+add('#control Q return index.cfg')
 add('#color G 2,BOLD')
 add('#color K 0,BOLD')
 add('')

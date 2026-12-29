@@ -385,7 +385,7 @@ def emit(out):
     add('#timing T 0')
     add('#control Z pause')
     add('#control C clear')
-    add('#control Q return')
+    add('#control Q return index.cfg')
     add('#color G 2,BOLD')
     add('#color M 5,BOLD')
     add('#color D 7,DIM')

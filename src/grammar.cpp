@@ -1361,8 +1361,25 @@ void Derivation::dump_stats_for_program(const std::string &path) {
     stats.clear();
 }
 
-std::string zg::resolve_program_path(const std::string& program_path,
-                                     const std::string& current_config) {
+// One name for one file: `a/../b` is `b`, for paths are compared.
+static std::string tidy_path(const std::string& path) {
+    std::vector<std::string> parts;
+    for (size_t i = 0; i <= path.size();) {
+        size_t j = std::min(path.find('/', i), path.size());
+        std::string part = path.substr(i, j - i);
+        i = j + 1;
+        if (part == ".." && !parts.empty() && !parts.back().empty() && parts.back() != "..")
+            parts.pop_back();
+        else if (part != "." && (!part.empty() || j == 0))
+            parts.push_back(part);
+    }
+    std::string out;
+    for (size_t i = 0; i < parts.size(); ++i) out += (i ? "/" : "") + parts[i];
+    return out.empty() ? path : out;
+}
+
+static std::string find_program(const std::string& program_path,
+                                const std::string& current_config) {
     // Absolute paths stand as written.
     if (!program_path.empty() && program_path[0] == '/') {
         return program_path;
@@ -1402,4 +1419,31 @@ std::string zg::resolve_program_path(const std::string& program_path,
 
     // Nothing matched: hand back the plain path and let the load report it.
     return base_path;
+}
+
+std::string zg::resolve_program_path(const std::string& program_path,
+                                     const std::string& current_config) {
+    return tidy_path(find_program(program_path, current_config));
+}
+
+std::string zg::leave_for(const std::string& action, const std::string& config,
+                          const std::string& home) {
+    if (action == "quit") return "quit";
+    if (action == "reset") return home;
+    if (action.compare(0, 6, "return") != 0) return "";
+    if (config == home) return "quit";
+    const size_t at = action.find_first_not_of(" \t", 6);
+    return at == std::string::npos ? home : resolve_program_path(action.substr(at), config);
+}
+
+wchar_t zg::entry_key(const Grammar2D& g, const std::string& config, const std::string& from) {
+    auto folder = [](const std::string& p) { return p.substr(0, p.find_last_of('/') + 1); };
+    wchar_t near = 0;
+    int nears = 0;
+    for (const auto& [key, path] : g.program_paths) {
+        const std::string to = resolve_program_path(path, config);
+        if (to == from) return key;
+        if (folder(to) == folder(from)) { near = key; ++nears; }
+    }
+    return nears == 1 ? near : 0;
 }

@@ -69,7 +69,7 @@ print('''\
 #mouse left > 4 1
 #program Ω rain.cfg
 #control P pause
-#control Q return
+#control Q return ../index.cfg
 #transient Ω
 #color p 1
 

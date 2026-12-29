@@ -1014,16 +1014,7 @@ int main(int argc, char *argv[]) {
     }
 
     std::string prev_config;  // For program_unload markers
-    // Stack of calling programs. A frame remembers the #program key that
-    // launched the child, so a `^…?` starting symbol in the caller can be
-    // planted with it on the way back — the caller learns which of its
-    // entries it is returning from without holding any of its own state.
-    struct Frame {
-        std::string path;
-        wchar_t key;
-    };
-    std::vector<Frame> caller_stack;
-    wchar_t pending_param = 0;  // key handed to the next start(), then spent
+    std::string came_from;  // the program just left, for the next start()
 
     // Program caching
     std::unordered_map<std::string, Grammar2D> program_cache;
@@ -1106,8 +1097,8 @@ int main(int argc, char *argv[]) {
         w.reset(cfg, row, col);
         w.init(clear);
         clear = false;  // Subsequent program switches preserve state
-        w.start(pending_param);
-        pending_param = 0;
+        w.start(came_from.empty() ? 0 : zg::entry_key(cfg, config, came_from));
+        came_from.clear();
 
         // Restore running state after program switch
         if (was_running) {
@@ -1186,8 +1177,6 @@ int main(int argc, char *argv[]) {
                     std::string new_program = it->second;
                     // Track if we were running when switching
                     was_running = !paused;
-                    // Push current program to stack and switch
-                    caller_stack.push_back({config, rule.sound});
                     config = resolve_program_path(new_program, config);
                     break;
                 }
@@ -1307,14 +1296,6 @@ int main(int argc, char *argv[]) {
                         std::string action = cfg.getEngineAction(rule.sound);
                         if (action == "pause") {
                             paused = !paused;  // Toggle pause state
-                        } else if (action == "reset") {
-                            // Reset to top-level program from stack
-                            if (!caller_stack.empty()) {
-                                config = caller_stack[0].path;  // Top-level program
-                                caller_stack.clear();
-                            }
-                            // If stack is empty, we're already at top-level, just continue
-                            break;
                         } else if (action == "clear") {
                             // Clear screen and restart current program with its starting symbols
                             // Treat as unload+load of same path so stats reset cleanly
@@ -1324,18 +1305,10 @@ int main(int argc, char *argv[]) {
                             w.init(true);  // Clear the screen
                             w.reset(cfg, row, col);  // Re-apply starting symbols
                             w.start();  // Start the derivation
-                        } else if (action == "return") {
-                            // Pop from caller stack
-                            if (!caller_stack.empty()) {
-                                config = caller_stack.back().path;
-                                pending_param = caller_stack.back().key;
-                                caller_stack.pop_back();
-                            } else {
-                                config = "quit";  // No caller to return to
-                            }
-                            break;
-                        } else if (action == "quit") {
-                            config = "quit";
+                        } else if (const std::string to = zg::leave_for(action, config, initial_config);
+                                   !to.empty()) {
+                            if (to != config) came_from = config;
+                            config = to;
                             break;
                         }
                     }

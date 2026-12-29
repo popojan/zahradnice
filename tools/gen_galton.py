@@ -108,7 +108,7 @@ def generate(b, tick=None, flow=60, bias=50):
 #timing M {TICK}
 #transient %s
 #control X clear
-#control Q return
+#control Q return index.cfg
 #control Z pause
 
 ^

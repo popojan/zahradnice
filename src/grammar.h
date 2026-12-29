@@ -408,4 +408,14 @@ namespace zg {
     // programs and only libgrammar is linked into the headless binary.
     std::string resolve_program_path(const std::string& program_path,
                                      const std::string& current_config);
+
+    // Where `quit`, `reset` or `return [path]` leads from program `config`:
+    // a program, or "quit"; empty for an action that stays. `home` is the
+    // program the run began with. Nothing remembers who launched whom.
+    std::string leave_for(const std::string& action, const std::string& config,
+                          const std::string& home);
+
+    // The #program key under which `config` launches `from`, to be planted in
+    // a `^...?` seed: that very program, or the only one from its folder. 0 if none.
+    wchar_t entry_key(const Grammar2D& g, const std::string& config, const std::string& from);
 }

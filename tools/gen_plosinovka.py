@@ -82,7 +82,7 @@ print('''\
 #timing T 0
 #timing M {TICK}
 #control X clear
-#control Q return
+#control Q return index.cfg
 #control Z pause
 
 ^

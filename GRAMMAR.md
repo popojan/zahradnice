@@ -200,7 +200,7 @@ A key asks for one matching rule anywhere; a mouse event asks for one matching r
 
 ### Programs
 
-`#program <char> <path>` — maps `<char>` to another program file. When a rule with `<char>` in header field `S` fires, the engine pushes the current program onto the call stack and loads `<path>`. Path resolution is the same as for `#include`. Use a `#control <c> return` action to pop back.
+`#program <char> <path>` — maps `<char>` to another program file. When a rule with `<char>` in header field `S` fires, `<path>` is loaded and goes on with the screen as it is. Path resolution is the same as for `#include`. If a character is mapped twice, the later line holds.
 
 ### Engine actions
 
@@ -210,8 +210,8 @@ A key asks for one matching rule anywhere; a mouse event asks for one matching r
 |---|---|
 | `pause` | Toggle pause/unpause. |
 | `clear` | Clear screen and re-apply the program's starting symbols. |
-| `reset` | Reset to the top-level program on the call stack (clears the stack). |
-| `return` | Pop one frame from the call stack; quit if the stack is empty. |
+| `return [<path>]` | Go to `<path>`, the program this one belongs under. Quits if this is the program the run began with. Without a path, goes to that program. |
+| `reset` | Go to the program the run began with. |
 | `quit` | Quit the application. |
 
 Any other action word is accepted by the parser and then silently ignored at runtime.
@@ -267,16 +267,16 @@ Starting symbols write the screen but **not** local memory — a `$` restore ove
 
 ### Caller-supplied starting symbols
 
-A trailing `?` marks a starting symbol as supplied by whoever called the program:
+A trailing `?` marks a starting symbol as supplied by the program we come back from:
 
 ```
 # plant `5` at centre — unless a returning child says otherwise
 ^5cc?
 ```
 
-When a `return` engine action pops back into this program, the engine plants the `#program` character of the entry that launched the child instead of `<char>`. On every other load — first entry, `reset`, `clear`, or a program with nothing above it on the call stack — `<char>` is planted as usual, so it reads as the default.
+When a `return` or `reset` leads here, the engine plants the `#program` character under which this program launches the one just left. If there is none, but just one entry leads to the same folder, it is that one: from any level of a collection the menu opens on the collection. On every other load — first entry, `clear`, or nothing found — `<char>` is planted as usual, so it reads as the default.
 
-The key rides on the call-stack frame, not in the derivation: the caller keeps no state of its own, and because the engine cannot tell a submenu from any other program, the same thing happens at every depth.
+Nothing is remembered for this. The two programs are enough to tell the key, at any depth.
 
 This is what lets a menu re-open on the entry you left through. The menu declares the slot, and one rule per entry decodes the key into a cursor position:
 
@@ -536,33 +536,27 @@ Memory is read as a side effect of:
 
 The direct consequence: a moving non-terminal that is *not* declared transient overwrites memory as it goes, so restoring behind it reproduces the sprite instead of the scenery, painting a solid trail. Declare the sprite's characters `#transient`.
 
-## Program switching and the call stack
+## Program switching
 
-A `#program <char> <path>` directive maps a character to a program. A rule whose field `S` is that character pushes the current program onto the call stack and loads the target program. The derivation state (screen contents) carries across the switch — programs are compositional, which also means a launched program inherits the caller's screen unless it clears (bare `^`) or floods (`^g**`) it.
+A `#program <char> <path>` directive maps a character to a program. A rule whose field `S` is that character loads the target program. The derivation state (screen contents) carries across the switch — programs are compositional, which also means a launched program inherits the screen unless it clears (bare `^`) or floods (`^g**`) it.
 
-`#control <char> return` pops one frame from the stack, returning to the caller. If the stack is empty, the engine quits.
-
-Each frame also remembers the `#program` character that launched the child. On a `return` the engine hands it to the caller by planting it into a [caller-supplied starting symbol](#caller-supplied-starting-symbols), if the caller declares one — which is how a menu can re-open on the entry you left through without keeping any state of its own.
-
-`#control <char> reset` empties the stack and returns to the top-level program.
-
-Call/return in full — `main.cfg` hands control to `utility.cfg`, which hands it back:
+**There is no call stack.** The state is the screen and the name of the running program; nobody remembers who launched whom. A program says itself where it belongs:
 
 ```
-# main.cfg — 'U' calls the utility, replacing S with R
-#program U utility.cfg
-=USTR
-@@@
+#control Q return ../index.cfg
 ```
 
+`return` goes there, and the program that is gone to can tell where from by a [caller-supplied starting symbol](#caller-supplied-starting-symbols). In the program named on the command line `return` quits instead, so a game run by itself ends where it began. `reset` goes to that program from anywhere.
+
+A program that serves several others need not know them. Each has a wrapper of its own, which names the way on:
+
 ```
-# utility.cfg — does its work, then 'R' returns to the caller
-#control R return
-=RRTU
-@@@
+# lock-in-forest.cfg
+#include lock.cfg
+#program N forest.cfg
 ```
 
-Stack operations (`return`, `reset`, `quit`) are `#control` actions, not `#program` mappings — a program cannot return to its caller by naming the caller's file, because that would push another frame.
+The wrapper's file name is the return address. If the served program does not clear the screen, a glyph left on it will do as well, with one rule for each.
 
 ESC is always available as an emergency exit, regardless of declarations.
 

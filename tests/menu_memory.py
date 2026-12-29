@@ -3,13 +3,12 @@
 
 A `^<default><v><h>?` starting symbol says "this symbol is the caller's".
 When a program returns, the engine plants the #program key of the entry
-that launched it there instead of the default, and the menu's decode rules
-turn that key into the cursor's row. The menu holds no state of its own:
-the key rides on the call-stack frame, which is where the parent/child
-relation already lives, so it works the same at any depth.
+that leads to it there instead of the default, and the menu's decode rules
+turn that key into the cursor's row. Neither the menu nor the engine holds
+any state for it: the key is told from the two programs, at any depth.
 
 Driven through a pty to cover the curses front end as a user meets it:
-real keystrokes, real screen, the call stack underneath. Program switching
+real keystrokes, real screen. Program switching
 is no longer curses-only — tests/control_actions.py checks the same
 mechanism headless, deterministically and without sleeps — so what this
 test is for now is that the interactive path agrees with it.

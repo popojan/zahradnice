@@ -14,6 +14,7 @@ usage: tests/control_actions.py [path-to-zahradnice-headless]
 """
 
 import os
+import re
 import subprocess
 import sys
 
@@ -56,12 +57,12 @@ def main():
         print('FAIL: %s is not executable' % binary)
         return 1
 
-    # `return` with nothing on the call stack quits. Ants always has an
+    # `return` in the program the run began with quits. Ants always has an
     # applicable rule, so a short run is the action firing, not quiescence.
     n, _ = run(binary, ANTS, 'T' * 50)
     check('no key runs to the end of the script', n, 50)
     n, _ = run(binary, ANTS, 'T' * 20 + 'q' + 'T' * 30)
-    check('q returns, and returns out of the top frame', n, 21)
+    check('q returns, and there is nowhere to return to', n, 21)
 
     # `clear` re-applies the starting symbols: the board comes back whole.
     _, eaten = run(binary, ANTS, 'T' * 3000)
@@ -107,6 +108,46 @@ def main():
     os.remove(trace)
     check('and the trace records both transitions', moves,
           ['programs/index.cfg', 'programs/ants.cfg', 'programs/index.cfg'])
+
+    # No call stack: a program names its parent, the menu finds the key of the
+    # program just left, and the program the run began with quits.
+    T = 'T' * 12
+    level = 'programs/sokoban/microban/level-%03d.cfg'
+    soko, main_menu = 'programs/sokoban/index.cfg', MENU
+    for label, prog, keys, way, entry in (
+            ('from the fifth level straight to the menu, on its collection', soko,
+             T + ('s' + T) * 3 + 'e' + T + ('n' + T) * 4 + 'q' + T,
+             [soko] + [level % i for i in range(1, 6)] + [soko], 'Microban'),
+            ('from a level run by itself, by way of the menus', level % 1,
+             T + 'n' + T + 'q' + T + 'q' + T,
+             [level % 1, level % 2, soko, main_menu], 'Sokoban'),
+            ('a program in another branch of the tree', main_menu,
+             T + ('s' + T) * 9 + 'e' + T + ('s' + T) * 5 + 'e' + T + 'q' + T + 'q' + T,
+             [main_menu, 'experiments/index.cfg', 'programs/petri.cfg',
+              'experiments/index.cfg', main_menu], 'Evolution'),
+            ('still.cfg gives the heap back', 'programs/cubes/heap.cfg',
+             'gTTTTTTTT' * 60 + '~' + T + '~' + T,
+             ['programs/cubes/heap.cfg', 'programs/cubes/still.cfg', 'programs/cubes/heap.cfg'], None),
+            ('the program the run began with quits', level % 1, T + 'q' + T, [level % 1], None)):
+        _, screen = run(binary, prog, keys, trace=trace)
+        with open(trace, encoding='utf-8') as f:
+            moves = [l.split('\t')[3].strip() for l in f if l.startswith('program_load')]
+        os.remove(trace)
+        cursor = [l.split('|x|', 1)[1].strip() for l in screen.split('\n') if '|x|' in l]
+        check(label, (moves, cursor[0] if cursor else None), (way, entry))
+
+    # Every parent named is there.
+    lost = []
+    for folder, _, files in (w for d in ('programs', 'experiments') for w in os.walk(os.path.join(REPO, d))):
+        for name in files:
+            path = os.path.join(folder, name)
+            if not name.endswith('.cfg') or 'archived' in path:
+                continue
+            for line in open(path, encoding='utf-8'):
+                m = re.match(r'#control \S return (\S+)', line)
+                if m and not os.path.exists(os.path.join(folder, m[1])):
+                    lost.append(path)
+    check('every parent named exists', lost, [])
 
     print('----')
     print('control-actions: %s'
