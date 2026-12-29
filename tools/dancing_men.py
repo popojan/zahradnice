@@ -48,21 +48,34 @@ class Puzzle:
     alike; a letter goes under every one of them. When all are right, on to
     `solved`; the player may leave it, on to `given`."""
 
-    INTRO = ('SPACE goes from man to man, and a letter names him wherever he dances. '
-             '1 asks Holmes. 2 leaves it all to him.')
-    # asked for in turn, as long as the letter is not there
+    INTRO = 'A letter names a man wherever he dances. BACKSPACE takes it from him again.'
+    CONTROL = 'SPACE next man   1 ask Holmes   2 leave it all to him'
+    # Asked for in turn, as long as the letter is not there; the second one if
+    # the first is asked for again.
     HINTS = [
         ('E', '“Which of them comes more often than any other?” says Holmes, without '
-              'looking up. “And which letter does, in English?”'),
+              'looking up. “And which letter does, in English?”',
+         '“Count them on all the papers together,” says Holmes. “There is one who dances '
+         'eleven times.”'),
         ('N', '“One of these is a single word,” says Holmes, “on another panel of the door, '
-              'below an appeal. Who would answer so shortly? And what?”'),
+              'below an appeal. Who would answer so shortly? And what?”',
+         '“Five letters,” says Holmes, “and two of them you have. I can think of three such '
+         'words, and only one of them is an answer.”'),
         ('L', '“He has known her before,” says Holmes. “What would such a man be sure to '
-              'write, if he wanted her to listen?”'),
+              'write, if he wanted her to listen?”',
+         '“Look how one of the messages ends,” says Holmes. “It is a word that begins and '
+         'ends with the same man.”'),
         ('C', '“He calls her by her name,” says Holmes, “and she gives him that answer. '
-              'What had he asked her to do?”'),
+              'What had he asked her to do?”',
+         '“Four letters,” says Holmes, “and the last of them you have. It is what one says '
+         'to somebody who is far away.”'),
         ('A', '“Go back to the oldest of them,” says Holmes. “It should almost read itself '
-              'by now.”'),
-        ('T', '“And the one that is left,” says Holmes, “will tell her where.”'),
+              'by now.”',
+         '“It begins with a word of two letters,” says Holmes, “and one of them you have. It '
+         'ends with a name.”'),
+        ('T', '“And the one that is left,” says Holmes, “will tell her where.”',
+         '“A word of two letters,” says Holmes, “and then the name of a house, or of whoever '
+         'keeps it.”'),
     ]
     SOLVED = ('“Watson,” says Holmes. He has got up, and is reading over your shoulder. '
               'He must have been standing there for some time. (SPACE)')
@@ -85,7 +98,7 @@ class Puzzle:
                 self.slots.setdefault(letter, []).append((r + 3, c + 1))
         assert len(rows) > 1
         self.notes = 5 * len(rows) + 1
-        self.height = self.notes + 2
+        self.height = self.notes + 3
         self.letters = list(self.men)           # in the order they appear
         for m in self.men.values():
             self.cells.update(m)
@@ -97,7 +110,8 @@ class Puzzle:
     def note(self, text):
         ls = textwrap.wrap(text, ACROSS)
         assert len(ls) <= 3, text
-        return {(self.notes + y, x): ch for y in range(3) for x, ch in enumerate((ls[y:] + [''])[0].ljust(ACROSS))}
+        ls += [''] * (3 - len(ls)) + [self.CONTROL]
+        return {(self.notes + y, x): ch for y, line in enumerate(ls) for x, ch in enumerate(line.ljust(ACROSS))}
 
     def marks(self, blanks):
         """Row 5 is empty: the token walks there, a column for each letter,
@@ -130,8 +144,11 @@ class Puzzle:
         posts = {(0, n): post, (0, n + 1): '~'}
         first = {c: (self.slots[c][0][0] - 5, self.slots[c][0][1]) for c in self.letters}
         known = {}
-        for letter, text in self.HINTS:
-            add(-1, {**posts, **known, first[letter]: '!'}, up(self.note(text)), head(post, '1', post, '70', letter))
+        for letter, text, more in self.HINTS:
+            asked = {**posts, **known, first[letter]: '!'}
+            add(-1, asked, up(self.note(text)), head(post, '1', post, '70', letter))
+            told = {p: ch for p, ch in up(self.note(text)).items() if p[0] == self.notes - 5 and ch != ' '}
+            add(-1, {**asked, **told}, up(self.note(more)), head(post, '1', post, '70', letter, ' ') + '  0 %d' % 2**50)
             known[first[letter]] = letter
         add(-1, {**posts, (0, way): '~'}, {(0, way): ups[1]}, head(post, '2', post))
         add(-1, {**posts, **up({p: c for c, ps in self.slots.items() for p in ps})},

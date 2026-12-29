@@ -163,15 +163,19 @@ def puzzle(cfg, story, name, before):
         slots = {c: {at(*s) for s in ps} for c, ps in p.slots.items()}
         men = all(at(*q) == ch for m in p.men.values() for q, ch in m.items())
         note = ' '.join(''.join(at(p.notes + y, x) for x in range(60)).strip() for y in range(3)).strip()
+        if ''.join(at(p.notes + 3, x) for x in range(60)).strip() != p.CONTROL:
+            note = 'the keys are not to be seen'
         return slots, men, note
 
     known = {}
-    for letter, hint in p.HINTS + [(None, None)]:
+    for letter, hint, more in p.HINTS + [(None, None, None)]:
         slots, men, note = look(known, '1')
         if not men or slots != {c: {known.get(c, '_')} for c in p.letters}:
             return 'letters go astray with %s known' % ''.join(known)
         if hint and note != ' '.join(hint.split()):
             return 'with %s known Holmes says: %s' % (''.join(known), note)
+        if hint and (look(known, '11')[2] != ' '.join(more.split()) or look(known, '111')[2] != note):
+            return 'with %s known Holmes does not help on' % ''.join(known)
         known.update({c: c for c in {'E': 'E', 'N': 'NVR', 'L': 'LSI', 'C': 'COM', 'A': 'AHBY'}.get(letter, 'TG')})
     if set(known) != set(p.letters) or look(known)[2] != p.SOLVED:
         return 'solved, and nobody says so'
