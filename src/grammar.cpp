@@ -266,7 +266,7 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
                                 dict.insert({alias, value});
                             }
                         } else if (keyword == L"mouse") {
-                            // #mouse left b
+                            // #mouse left b [w h]
                             size_t sp = args.find(L' ');
                             std::string event(args.begin(), args.begin() + std::min(sp, args.size()));
                             static const std::set<std::string> known = {
@@ -277,6 +277,15 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
                                 return false;
                             }
                             mouse[event] = args[sp + 1];
+                            if (args.size() > sp + 2) {
+                                int w = 0, h = 0;
+                                if (std::swscanf(args.c_str() + sp + 2, L"%d %d", &w, &h) != 2 || w < 1 || h < 1) {
+                                    load_error = fname + ": bad #mouse tile, want <width> <height>: " + event;
+                                    std::cerr << load_error << std::endl;
+                                    return false;
+                                }
+                                mouse_tile[args[sp + 1]] = {w, h};
+                            }
                         } else if (keyword == L"sound") {
                             // #sound S sounds/file.wav
                             if (args.length() >= 3) {
@@ -976,13 +985,14 @@ bool Derivation::fire(wchar_t key, int r, int c, const Grammar2D::Rule &rule, si
 bool Derivation::step_at(wchar_t key, int r, int c, int &score,
                          Grammar2D::Rule *dbgrule, char src) {
     if (r < 1 || r >= row || c < 0 || c >= col) return false;
-    const int r0 = (r - 1) / g.grid_height * g.grid_height + 1;
-    const int c0 = c / g.grid_width * g.grid_width;
+    const auto [tw, th] = g.tile_of(key);
+    const int r0 = (r - 1) / th * th + 1;
+    const int c0 = c / tw * tw;
     struct Cand { int r, c; uint32_t idx; const Grammar2D::Rule *rule; };
     std::vector<Cand> cands;
     double sumw = 0.0;
-    for (int rr = r0; rr < std::min(r0 + g.grid_height, row); ++rr)
-        for (int cc = c0; cc < std::min(c0 + g.grid_width, col); ++cc)
+    for (int rr = r0; rr < std::min(r0 + th, row); ++rr)
+        for (int cc = c0; cc < std::min(c0 + tw, col); ++cc)
             each_applicable(key, rr, cc, [&](uint32_t ri, const Grammar2D::Rule &rule) {
                 cands.push_back({rr, cc, ri, &rule});
                 sumw += rule.weight;

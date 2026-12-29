@@ -106,6 +106,12 @@ public:
     // `#mouse <event> <char>`: the trigger a mouse event fires where it
     // points. Events: left middle right drag rightdrag wheelup wheeldown.
     std::map<std::string, wchar_t> mouse;
+    // `#mouse <event> <char> <w> <h>`: how finely that trigger is aimed.
+    std::map<wchar_t, std::pair<int, int>> mouse_tile;
+    std::pair<int, int> tile_of(wchar_t trig) const {
+        auto it = mouse_tile.find(trig);
+        return it != mouse_tile.end() ? it->second : std::make_pair(grid_width, grid_height);
+    }
 
     // Sound paths (parsed from dictionary)
     std::unordered_map<wchar_t, std::string> sound_paths;

@@ -188,6 +188,7 @@ A key asks for one matching rule anywhere; a mouse event asks for one matching r
 ```
 
 - An anchor must have been painted by the program; the never-written background holds none, hence the `^.**` fill.
+- `#mouse <event> <char> <width> <height>` aims with a tile of that size instead of the `#grid` one, for a program whose world must wrap in larger tiles than it wants to point at.
 - `drag` fires once per tile entered. Cells the pointer skipped on a quick drag are filled in along a straight line.
 - `<char>` stays an ordinary trigger: typing it fires the rule anywhere. Pick a character nobody types if that matters.
 - Mouse events always apply one rule, count as `{moves}`, and work while paused, like keys.

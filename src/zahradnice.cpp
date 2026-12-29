@@ -264,10 +264,12 @@ private:
         else if (e.bstate & BUTTON3_PRESSED) { emit("right", r, c); held = "rightdrag"; }
         else if (e.bstate & REPORT_MOUSE_POSITION) {
             // A quick drag reports only some cells: walk the line between,
-            // one event per #grid tile entered.
+            // one event per tile entered.
             const int steps = std::max(std::abs(r - last_r), std::abs(c - last_c));
+            auto it = held ? wired.find(held) : wired.end();
+            const auto wh = g.tile_of(it != wired.end() ? it->second : 0);
             auto tile = [&](int rr, int cc) {
-                return std::make_pair((rr - 1) / g.grid_height, cc / g.grid_width);
+                return std::make_pair((rr - 1) / wh.second, cc / wh.first);
             };
             auto prev = tile(last_r, last_c);
             for (int i = 1; held && i <= steps; ++i) {

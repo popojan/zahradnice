@@ -63,6 +63,12 @@ with tempfile.TemporaryDirectory() as d:
     check('covers-its-tile', sorted(g[1:3] for g in got)
           == [(r, c) for r in (3, 4) for c in (4, 5, 6, 7)], got)
 
+    fine = (FIELD % '#grid 4 2\n').replace('#mouse left b', '#mouse left b 2 1')
+    got = headless(fine + BRUSH, '@4,7;b' * 20)[1]
+    check('covers-its-own-tile', sorted(g[1:3] for g in got) == [(4, 6), (4, 7)], got)
+    p, _ = headless((FIELD % '').replace('left b', 'left b 2'), 'b')
+    check('half-a-tile-is-an-error', p.returncode != 0, p.returncode)
+
     p, _ = headless(FIELD % '' + BRUSH, '@4,7;b@5,5;b@1,1;b')
     r = subprocess.run([CURSES, '--headless', '--replay', trace], capture_output=True, text=True, timeout=20)
     check('replays', r.returncode == 0 and 'diverged' not in r.stderr
