@@ -49,26 +49,30 @@ Good night.
 ''' % (LONG[:200], LONG[:250], LONG, LONG[:300], LONG[:100], LONG, LONG)
 
 TRAPS = {
-    'no way to an end': '== a\nTo [b] or [c].\n> end if\n== b\nA hole.\n== c\nOut.\n> end'.replace('> end if\n', ''),
+    'no way to an end': '== a\nTo [bog] or [road].\n== bog\nA hole.\n== road\nOut.\n> end',
     'never read': '== a\nHere.\n> end\n== b\nNobody comes.',
     'one first letter': '== a\nA [bed] and a [box].\n-- bed\nX\n> end\n-- box\nX\n> end',
     'no such paragraph': '== a\nA [bed].',
-    'dead by then': '== a\n[Go].\n-- go\nA [bed].\n++ bed\nX\n> end',
+    'twice on one page': '== a\n[Go].\n++ go\nOr [stay].\n++ stay\n[Go].\n> end',
+    'cannot type': '== a\nHe said “[go]”.\n== go\n> end',
+    'stands in the same line': '== a\n[Go].\n== go\n[Go -> end].\n== end\nX\n> end',
 }
-WAIT = 'T' * 3 + ('M' + 'T' * 2) * 24       # the longest wipe, and what follows
+# up, down, home, twice if something goes on by itself; and the longest wipe
+WAIT = ('T' * 110 + 'MT' * 24) * 2 + 'T' * 110
+BLANKS = gen.COUNT + gen.TOKEN + gen.DIMMER + gen.SIGN + gen.SEED
 
 
 def screen(cfg, keys):
     """{(row, col): (char, colour)} without what is blank."""
     out = subprocess.run(
         [os.path.join(REPO, 'zahradnice-headless'), '--seed', '1', '--screen', '24,80', '--input', '@-',
-         '--dump-screen', '-.ansi', cfg], input='TTT' + keys, capture_output=True, text=True).stdout
+         '--dump-screen', '-.ansi', cfg], input=WAIT + keys, capture_output=True, text=True).stdout
     cells = {}
     for r, line in enumerate(out.split('\n')):
         c, ink = 0, ''
         for esc, ch in re.findall(r'\x1b\[([\d;]*)m|(.)', line):
             if ch:
-                if r and ch != ' ' and ch not in gen.KINDS + gen.CURSOR + gen.NEXT + gen.BRUSH:
+                if r and ch != ' ' and ch not in BLANKS:
                     cells[r, c] = ch, ink
                 c += 1
             else:
@@ -77,24 +81,22 @@ def screen(cfg, keys):
 
 
 def model(story, path):
-    """What should be there after `path`, by paragraph: (row, name, live?)."""
-    at = (story.start.name, None, None)
-    shown, row = [(1, at[0], True)], story.start.height + 2
-    used = set()
-    for k in path:
-        q = story.all[k.to]
-        for p in (story.all[n] for _, n, live in shown if live):
-            for i, j in enumerate(p.links):
-                if (j.word, j.to) == (k.word, k.to) and q.kind == '++':
-                    used.add((p.name, i))
-        room = row + q.height + 1 <= gen.PAGE
-        if q.kind == '==' or not room and q.kind == '--':
-            shown, row, used = [], 1, set()
-        elif not room:
-            shown, row = shown[:1], story.all[shown[0][1]].height + 2
-        shown = [(r, n, live and q.kind == '++' and (i == 0)) for i, (r, n, live) in enumerate(shown)]
-        shown.append((row, q.name, True))
-        row += q.height + 1
+    """What should be there after `path`: [row above it, name, live?], and links used."""
+    shown, pen, used = [[gen.TOP, story.start.name, True]], gen.TOP + story.start.height + 1, set()
+    for to, word in path:
+        q = story.all[to]
+        used.add(word)
+        full = pen + q.height + 1 > gen.PAGE
+        if q.kind == '++' and full and story.all[shown[0][1]].kind == '==':
+            shown = shown[:1]
+            pen = gen.TOP + story.all[shown[0][1]].height + 1
+        elif q.kind == '==' or full:
+            shown, pen = [], gen.TOP
+        if q.kind == '--':
+            shown = [[r, n, False] for r, n, _ in shown]
+        used = {u for u in used if u and u[0] != to and u[0] in [n for _, n, _ in shown]}
+        shown.append([pen, to, True])
+        pen += q.height + 1
     return shown, used
 
 
@@ -102,35 +104,45 @@ def visit(args):
     source, cfg, place = args
     story = gen.Story(source)
     path = story.path[place]
-    keys = ''.join(''.join(c + 'T' for c in k.word) + WAIT for k in path)
+    def typed(word):
+        return ''.join(c + 'T' for c in word)
+    keys = ''.join(typed(story.all[w[0]].links[w[1]].word) + WAIT for _, w in path if w)
     shown, used = model(story, path)
-    want, lit = {}, {}
+    want, words = {}, []
     for r, name, live in shown:
         p = story.all[name]
         dim = {c for i, k in enumerate(p.links) if (name, i) in used for c, _ in k.cells}
         for (y, x), ch in p.cells.items():
             if ch != ' ':
                 want[r + y, x] = ch, live and (y, x) not in dim
-    where = '%s after %s' % (place[0], ' '.join(k.word or '(%s)' % k.to for k in path))
+        words += [(k.word, [(r + y, x) for (y, x), _ in k.cells])
+                  for i, k in enumerate(p.links) if live and (name, i) not in used]
+    where = '%s after %s' % (path[-1][0] if path else 'start', ' '.join(n for n, _ in path[:-1]))
     got = screen(cfg, keys)
     if {p: x[0] for p, x in got.items()} != {p: x[0] for p, x in want.items()}:
         return 'text differs at ' + where
     inks = {(want[p][1], x[1]) for p, x in got.items()}
     if len(inks) != len({a for a, _ in inks}) or len({b for _, b in inks}) != len(inks):
         return 'colours differ at %s: %s' % (where, inks)
+    if len(words) != len(story.words(place)):
+        return 'the generator thinks otherwise of what is live at ' + where
     # type all but the last letter of each live word, look, and take it back
-    for k, _ in story.live(story.all[place[0]])[0]:
-        if len(k.word) < 2:
-            continue
-        may = k.yes <= place[1] and not k.no & place[1]
-        half = screen(cfg, keys + ''.join(c + 'T' for c in k.word[:-1]))
-        home = next((r for r, n, live in shown if live and k.cells in [j.cells for j in story.all[n].links]), None)
-        cells = {(home + y, x) for (y, x), _ in k.cells[:-1]} if may else set()
+    for word, cells in words:
+        half = screen(cfg, keys + typed(word[:-1]))
         lit = {p for p in half if half[p] != got.get(p)}
-        if lit != cells or {p: x[0] for p, x in half.items()} != {p: x[0] for p, x in got.items()}:
-            return '"%s" lights up wrong at %s' % (k.word, where)
-        if screen(cfg, keys + ''.join(c + 'T' for c in k.word[:-1]) + '\x7fT' * len(k.word)) != got:
-            return 'backspace leaves a trace of "%s" at %s' % (k.word, where)
+        if lit != set(cells[:-1]) or {p: x[0] for p, x in half.items()} != {p: x[0] for p, x in got.items()}:
+            return '"%s" lights up wrong at %s' % (word, where)
+        if screen(cfg, keys + typed(word[:-1]) + typed('\x7f') * len(word)) != got:
+            return 'backspace leaves a trace of "%s" at %s' % (word, where)
+    # leave each word half typed, go for another, then finish the first
+    letters = [set(w) for w, _ in words]
+    for i, (one, _) in enumerate(words):
+        for j, (two, _) in enumerate(words):
+            if i != j and not letters[i] & letters[j]:
+                a, b = (screen(cfg, keys + typed(k)) for k in (one[:2] + two[:-1] + one[2:-1],
+                                                               one[:-1] + two[:-1] + '#%9'))
+                if a != b or sum(a[p] != got[p] for p in got) != len(one) + len(two) - 2:
+                    return '"%s" and "%s" get in the way of each other at %s' % (one, two, where)
     return None
 
 
@@ -153,7 +165,7 @@ def main():
             with open(cfg, 'w') as f:
                 f.write(gen.generate(story) + '\n')
             # where a > is about to fire nobody stays
-            places = [at for at, ways in story.ways.items() if not ways or ways[0][0].word]
+            places = [at for at in story.ways if not story.autos(at)]
             bad = [b for b in pool.map(visit, [(source, cfg, at) for at in places], chunksize=4) if b]
             ok &= not bad
             print('%s %s: %d places, each with a way to an end%s'

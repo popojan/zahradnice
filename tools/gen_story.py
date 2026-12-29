@@ -3,21 +3,18 @@
 
     == study            a new page
     -- wife             goes on below the text; all of that goes dim
-    ++ desk             goes on below; the words that opened the page stay live,
-                        and this paragraph can be reached only once
-    Text with a [word], a [word -> paragraph], a [word if desk, not wife].
-    > visitor if desk   goes there by itself, once, as soon as it may
+    ++ desk             goes on below; all words above can still be typed
+    Text with a [word], or a [word -> paragraph].
+    > visitor if desk, not wife     goes there by itself, once, when these have
+                        (not) been read; in force until the text goes dim
     > end               the story may end here
 
-`if` asks which paragraphs have been read. Under == all links and > hold for the
-++ paragraphs of that page as well.
-
-On the screen there is the text, which no rule reads, and blanks of several kinds:
-    row 1       TOP, and a mark for every paragraph read that an `if` asks about
-    the line    in the gap under the newest paragraph: LINE, which one it is, and a cursor,
-                whose place tells what has been typed
-Rules start from the line. One that needs row 1, or the words that opened the page,
-has to be written for every distance between the two that can come about.
+Rules only look around themselves; what is far is told by something that travels.
+The blank before a word counts the letters typed. The last one sends off a courier,
+a black sign in the margin that says which paragraph is wanted: up to row 1, where
+is written what has been read; down to the pen, a mark under the newest paragraph,
+where it writes its own. A token then goes up, to wait for the next courier. If the
+page is full, the courier turns back from the pen and wipes all it passes.
 """
 
 import collections
@@ -27,61 +24,61 @@ import textwrap
 
 from gen_galton import rule
 
-# None of these is white space to C, or the parser would lose them.
-CURSOR, NEXT, BRUSH, SEED = '\u00a0\u2800\u2007\u2008'    # these are rewritten
-KINDS = '\u2002\u2003\u2004\u2005\u2006'        # these are only looked at
-TOP, OPENING, READ, LINE = KINDS[:4]
-IDS, TYPED, WIDTH, PAGE = 24, 25, 80, 23        # columns of the line; the page
-LEFT, MEASURE = 10, 60                          # the text
-EDGE = WIDTH - 1                                # column of TOP and OPENING
-BACKSPACE = '\u0107\x7f\b'      # curses calls the key 0x107; or it comes raw
-LIVE, TYPING, DIM = '70', '30', 'd0'
+# Blanks, all different; none is white space to C, or the parser would lose them
+COUNT = '\u00a0\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a\u205f'      # letters typed
+TOKEN, DIMMER, SIGN, SEED = '\u2800\u2007\u2000\u2001'
+MARK = COUNT[0]                         # where nobody counts letters: only looked at
+COURIER = 0x1400                        # three signs for each paragraph: up, down, wiping
+# Columns: end of the page, "this row is text", courier, end of the opening, token,
+# signs; then the text, and the number of a paragraph
+FLOOR, TEXT, WAY, OPENING, HOME, DIMS, LEFT, NUMBER = 0, 1, 2, 4, 5, 8, 10, 70
+MEASURE, WIDTH, TOP, PAGE = 60, 80, 3, 23       # TOP: the first row for the pen
+BACKSPACE = '\u0107\x7f\b'             # curses calls the key 0x107; or it comes raw
+BEGUN, LAST = 2**20, 2**50      # weights: a new word has 1. No rule for letters sees a word end
+LIVE, TYPING, DIM, BLACK = '70', '30', 'd0', '00'
 
-Link = collections.namedtuple('Link', 'word cells to yes no')
+Link = collections.namedtuple('Link', 'word cells to')
+Auto = collections.namedtuple('Auto', 'to yes no')
+# Live paragraphs, their links that are spent, what has been read, > in force, the
+# row of the pen, and the one it had under the paragraph that opened the page
+Place = collections.namedtuple('Place', 'live used read watch pen opening')
 
 
 class Paragraph:
     def __init__(self, kind, name, number):
         self.kind, self.name, self.text, self.links, self.auto = kind, name, '', [], []
-        self.ending, self.hub = False, None
-        self.id = {(0, 1 + number % IDS): KINDS[number // IDS]}
+        self.ending = False
+        self.up, self.down, self.wipe = (chr(COURIER + 3 * number + i) for i in range(3))
+        self.number = {(0, NUMBER + i): COUNT[number // len(COUNT) ** i % len(COUNT)] for i in range(3)}
 
     def set(self):
         """Break the lines; cells are counted from the row above the text."""
         spans, plain, at = [], '', 0
-        for m in re.finditer(r'\[([^\]]*?)(?:\s*->\s*(\w+))?(?:\s+if\s+([^\]]+))?\]', self.text):
+        for m in re.finditer(r'\[([^\]]*?)(?:\s*->\s*(\w+))?\]', self.text):
             plain += self.text[at:m.start()]
             spans.append((len(plain), m))
             plain += m[1]
             at = m.end()
         plain += self.text[at:]
         assert not set('[]@&*$~') & set(plain), '%s: a character with a meaning' % self.name
-        self.lines = textwrap.wrap(plain, MEASURE, break_long_words=False, break_on_hyphens=False)
-        where, at = {}, 0
-        for r, line in enumerate(self.lines):
+        lines = textwrap.wrap(plain, MEASURE, break_long_words=False, break_on_hyphens=False)
+        self.height, where, at = len(lines), {}, 0
+        for r, line in enumerate(lines):
             at = plain.index(line, at)
             where.update({at + i: (r + 1, LEFT + i) for i in range(len(line))})
             at += len(line)
         self.cells = {p: plain[i] for i, p in where.items()}
         for at, m in spans:
-            cells = [(where.get(at + i), ch) for i, ch in enumerate(m[1])]
-            assert m[1].isalpha() and None not in dict(cells), '%s: cannot type "%s"' % (self.name, m[1])
-            self.links.append(Link(m[1].lower(), cells, m[2] or m[1].lower(), *conditions(m[3])))
-
-    @property
-    def height(self):
-        return len(self.lines)
-
-
-def conditions(text):
-    words = [w.split() for w in (text or '').split(',') if w.strip()]
-    return (frozenset(w[0] for w in words if len(w) == 1),
-            frozenset(w[1] for w in words if len(w) == 2 and w[0] == 'not'))
+            word = m[1]
+            assert word.isalpha() and 1 < len(word) <= len(COUNT) and plain[at - 1:at] in ('', ' '), \
+                '%s: cannot type "%s"' % (self.name, word)
+            self.links.append(Link(word.lower(), [(where[at + i], ch) for i, ch in enumerate(word)],
+                                   m[2] or word.lower()))
 
 
 class Story:
     def __init__(self, source):
-        self.all, p = collections.OrderedDict(), None
+        self.all, p = {}, None
         for line in source.split('\n'):
             m = re.match(r'(==|--|\+\+)\s*(\w+)\s*$', line)
             if m:
@@ -91,77 +88,82 @@ class Story:
                 p.ending = True
             elif line.startswith('>'):
                 m = re.match(r'>\s*(\w+)(?:\s+if\s+(.+))?$', line)
-                yes, no = conditions(m[2])
-                p.auto.append(Link('', [], m[1], yes, no | {m[1]}))
+                asks = [w.split() for w in (m[2] or '').split(',') if w.strip()]
+                p.auto.append(Auto(m[1], frozenset(w[-1] for w in asks if w[0] != 'not'),
+                                   frozenset(w[-1] for w in asks if w[0] == 'not') | {m[1]}))
             elif line.strip() and not line.startswith('#'):
                 p.text += (' ' if p.text else '') + line.strip()
         self.start = next(iter(self.all.values()))
         assert self.start.kind == '==', 'a story begins with =='
-        assert len(self.all) <= IDS * len(KINDS), 'too many paragraphs'
+        assert len(self.all) <= 200, 'too many paragraphs'
         for p in self.all.values():
             p.set()
-        links = [k for p in self.all.values() for k in p.links + p.auto]
-        for k in links:
-            for name in {k.to} | k.yes | k.no:
-                assert name in self.all, name + ': no such paragraph'
-        asked = {n for k in links for n in k.yes | k.no} | {n for n, p in self.all.items() if p.kind == '++'}
-        self.facts = {n: (0, TYPED + i) for i, n in enumerate(n for n in self.all if n in asked)}
-        assert TYPED + len(asked) < EDGE, 'too many things to remember'
+        autos = [a for p in self.all.values() for a in p.auto]
+        asked = set().union(*(a.yes | a.no for a in autos))
+        for name in asked | {k.to for p in self.all.values() for k in p.links}:
+            assert name in self.all, name + ': no such paragraph'
+        # columns of row 1
+        row = iter(range(LEFT, WIDTH))
+        self.read = {n: next(row) for n in self.all if n in asked}
+        self.watch = {n: next(row) for n, p in self.all.items() if p.auto}
         self.explore()
 
-    def live(self, p):
-        """(link, the paragraph it stands in), automatic ones apart."""
-        hubs = [p] + ([self.all[p.hub]] if p.kind == '++' else [])
-        def once(k):
-            return k._replace(no=k.no | {k.to}) if self.all[k.to].kind == '++' else k
-        return [(once(k), h) for h in hubs for k in h.links], [(k, h) for h in hubs for k in h.auto]
+    def words(self, place):
+        return [(n, i, k) for n in self.all if n in place.live
+                for i, k in enumerate(self.all[n].links) if (n, i) not in place.used]
 
-    def step(self, place, k):
-        """Where a link leads: (paragraph, what has been read, row of the line)."""
-        name, read, row = place
-        q = self.all[k.to]
-        if q.kind == '++':
-            p = self.all[name]
-            hub = p.name if p.kind == '==' else p.hub if p.kind == '++' else None
-            assert hub, '%s ++ %s: what opened the page is dead by then' % (name, k.to)
-            assert q.hub in (None, hub), '%s: ++ on two pages' % q.name
-            if q.hub is None:
-                q.hub, self.again = hub, True
-        above = row
-        if q.kind == '==' or row + q.height + 1 > PAGE:
-            above = 1 + (self.all[q.hub].height + 1 if q.kind == '++' else 0)
-        assert above + q.height + 1 <= PAGE, k.to + ': too long for a page'
-        self.next_at[k.to].add(row if q.kind != '==' else 1)
-        self.next_at[k.to].add(above)
-        return k.to, read | ({k.to} & set(self.facts)), above + q.height + 1
+    def autos(self, place):
+        return [a for n in self.all if n in place.watch for a in self.all[n].auto
+                if a.yes <= place.read and not a.no & place.read]
 
-    def moves(self, place):
-        words, auto = self.live(self.all[place[0]])
-        def may(k):
-            return k.yes <= place[1] and not k.no & place[1]
-        for k, _ in auto:
-            if may(k):
-                return [k]
-        return [k for k, _ in words if may(k)]
+    def step(self, at, to, word=None):
+        """The place after `at`; `word` is (paragraph, number of the link)."""
+        q = self.all[to]
+        live, pen, opening = at.live, at.pen, at.opening
+        full = pen + q.height + 1 > PAGE
+        if q.kind != '++':
+            if q.kind == '--' and not full:
+                self.dims |= live
+            live = frozenset()
+        if q.kind == '==' or full:
+            if q.kind != '==':
+                self.full[to].add(pen)
+            if q.kind == '++' and opening:
+                live, pen = frozenset(n for n in live if self.all[n].kind == '=='), opening
+            else:
+                live, pen, opening = frozenset(), TOP, None
+        assert pen + q.height + 1 <= PAGE, to + ': too long for a page'
+        assert to not in live, to + ': twice on one page'
+        pen += q.height + 1
+        used = frozenset(u for u in at.used | {word} if u and u[0] in live)
+        live |= {to}
+        return Place(live, used,
+                     at.read | ({to} & set(self.read)),
+                     (at.watch if q.kind == '++' else frozenset()) | ({to} & set(self.watch)),
+                     pen, pen if q.kind == '==' else opening)
 
     def explore(self):
         """Walk every place there is; from each there must be a way to an end."""
-        self.again = True
-        while self.again:       # until all ++ know their page
-            self.again = False
-            self.next_at = collections.defaultdict(set)
-            self.next_at[self.start.name].add(1)
-            first = (self.start.name, frozenset({self.start.name} & set(self.facts)), self.start.height + 2)
-            self.ways, self.path, todo = {}, {first: []}, collections.deque([first])
-            while todo:
-                at = todo.popleft()
-                self.ways[at] = [(k, self.step(at, k)) for k in self.moves(at)]
-                for k, to in self.ways[at]:
-                    if to not in self.path:
-                        self.path[to] = self.path[at] + [k]
-                        todo.append(to)
-        good = {at for at in self.ways if self.all[at[0]].ending}
-        before = collections.defaultdict(set)
+        self.full, self.dims = collections.defaultdict(set), frozenset()
+        none = frozenset()
+        first = self.step(Place(none, none, none, none, TOP, None), self.start.name)
+        self.ways, self.path, todo = {}, {first: []}, collections.deque([first])
+        ends = lambda at: any(self.all[n].ending for n in at.live)
+        while todo:
+            at = todo.popleft()
+            story = ' '.join(n for n, _ in self.path[at])
+            autos, words = self.autos(at), self.words(at)
+            assert len(autos) < 2, 'two > at once: %s after %s' % (' '.join(a.to for a in autos), story)
+            firsts = collections.Counter(k.word[0] for _, _, k in words)
+            assert not firsts or max(firsts.values()) == 1, 'words with one first letter: %s after %s' % (
+                ' '.join(k.word for _, _, k in words), story)
+            self.ways[at] = [((a.to, None), self.step(at, a.to)) for a in autos] or [
+                ((k.to, (n, i)), self.step(at, k.to, (n, i))) for n, i, k in words]
+            for move, to in self.ways[at]:
+                if to not in self.path:
+                    self.path[to] = self.path[at] + [move]
+                    todo.append(to)
+        good, before = {at for at in self.ways if ends(at)}, collections.defaultdict(set)
         for at, ways in self.ways.items():
             for _, to in ways:
                 before[to].add(at)
@@ -171,95 +173,129 @@ class Story:
             good |= more
             todo += more
         for at in self.ways:
-            assert at in good, 'no way to an end: ' + ' '.join(k.to for k in self.path[at])
-        unseen = set(self.all) - {at[0] for at in self.ways}
+            assert at in good, 'no way to an end: ' + ' '.join(n for n, _ in self.path[at])
+        unseen = set(self.all).difference(*(at.live for at in self.ways))
         assert not unseen, 'never read: ' + ', '.join(sorted(unseen))
-        self.rows = {n: sorted({at[2] for at in self.ways if at[0] == n}) for n in self.all}
-
-
-def shift(cells, dr, dc=0):
-    return {(r + dr, c + dc): ch for (r, c), ch in cells.items()}
-
-
-def draw(cells):
-    return {p: '~' if ch == ' ' else ch for p, ch in cells.items()}
 
 
 def generate(story, wipe=20):
     out = ['#! {help}', '#help type a word of the story   < leave', '# GENERATED by tools/gen_story.py',
-           '#color d 7,DIM', '#timing T 0', '#timing M %s' % wipe,
-           '#control < reset', '^', '^%suc' % SEED, '']
+           '#color d 7,DIM', '#timing T 0', '#timing M %s' % wipe, '#control < reset', '^', '^%suc' % SEED]
+    every = list(story.all.values())
+
+    def say(text):
+        out.append('\n# ' + text)
 
     def add(col, lhs, rhs, *heads):
-        """Cells as (row from the line, column); the anchor is in column col."""
-        out.append(rule(shift(lhs, 0, -col), draw(shift({p: c for p, c in rhs.items() if p != (0, col)}, 0, -col)),
-                        *heads))
+        """Cells as (row from the anchor, column); the anchor is in column `col`."""
+        if heads:
+            lhs, rhs = ({(r, c - col): '~' if ch == ' ' else ch for (r, c), ch in side.items()}
+                        for side in (lhs, rhs))
+            out.append(rule(lhs, rhs, *heads))
 
-    add(WIDTH // 2, {}, {(0, EDGE): TOP, (0, 0): NEXT, **story.start.id,
-                         **{p: READ for n, p in story.facts.items() if n == story.start.name}}, '==%sT~%s' % (SEED, LIVE))
-    add(0, {}, {}, '=<%s<%s70' % (CURSOR, CURSOR))
+    def head(anchor, key, new='~', ink=BLACK, see='', put=''):
+        return '==%s%s%s%s%s%s' % (anchor, key, new, ink, see or ' ' * bool(put), put)
 
-    for p in story.all.values():
-        words, auto = story.live(p)
-        firsts = collections.Counter(k.word[0] for k, _ in words)
-        assert not firsts or max(firsts.values()) == 1, \
-            '%s: words with one first letter: %s' % (p.name, ' '.join(k.word for k, _ in words))
-        nodes = [''] + [k.word[:i] for k, _ in words for i in range(1, len(k.word))]
-        assert TYPED + len(nodes) <= EDGE, p.name + ': too many letters to type'
-        col = {n: TYPED + i for i, n in enumerate(nodes)}
-        gone = {**{c: '~' for c in p.id}, (0, 0): '~'}
-        # LINE as well, or two places could be told only by their distance
-        line = {**p.id, (0, 0): LINE}
-        own = shift(p.cells, -p.height - 1)
-        for k, home in words + auto:
-            q = story.all[k.to]
-            far = home is not p
-            for row in story.rows[p.name] if far or k.yes or k.no else [None]:
-                # row 1, and the words that opened the page, are this far up
-                up = 1 - (row or 1)
-                top = {(up, EDGE): TOP} if row else {}
-                asks = {**top, **{shift({story.facts[n]: 0}, up).popitem()[0]: READ for n in k.yes},
-                        **{shift({story.facts[n]: 0}, up).popitem()[0]: '~' for n in k.no}}
-                put = up if far else -p.height - 1
-                cells = [((r + put, c), ch) for (r, c), ch in k.cells]
-                for i, (cell, ch) in enumerate(cells[:-1]):
-                    a, b = col[k.word[:i]], col[k.word[:i + 1]]
-                    add(a, {**line, **asks}, {cell: ch, (0, b): CURSOR}, '==%s%s~%s' % (CURSOR, ch.lower(), TYPING))
-                    add(b, {**line, **asks}, {cell: ch, (0, a): CURSOR},
-                        *('==%s%s~%s' % (CURSOR, key, LIVE) for key in BACKSPACE))
-                # The word is finished: the line says where to go, the old text goes dim
-                fact = story.facts.get(q.name)
-                for r in [row] if row or not (fact or (p.kind, q.kind) == ('++', '--')) else story.rows[p.name]:
-                    up = 1 - (r or 1)
-                    rhs = {**gone, **dict(cells)}
-                    if q.kind != '==':
-                        if q.kind == '--' or p.kind != '==':
-                            rhs.update(own)
-                        if q.kind == '--' and p.kind == '++':
-                            rhs.update(shift(story.all[p.hub].cells, up))
-                    if fact:
-                        rhs[up, fact[1]] = READ
-                    rhs.update({**q.id, (0, 0): BRUSH if q.kind == '==' else NEXT})
-                    add(col[k.word[:-1]], {**line, **asks, **({(up, EDGE): TOP} if r else {})}, rhs,
-                        '==%s%s~%s' % (CURSOR, k.word[-1:] or 'T', DIM))
+    first = story.start
+    say('row 1, and the first paragraph on its way')
+    add(WIDTH // 2, {}, {(0, WAY): MARK, (0, HOME): MARK, (1, WAY): first.down, (2, WAY): MARK,
+                         **{(0, story.read[n]): MARK for n in [first.name] if n in story.read},
+                         **{(0, story.watch[n]): MARK for n in [first.name] if n in story.watch},
+                         **({(PAGE - 1, FLOOR): MARK} if story.full else {})}, head(SEED, 'T'))
+    add(WAY, {(0, HOME): MARK}, {}, '=<%s<%s%s' % (MARK, MARK, BLACK))
 
-        # Write it down under the line, if there is room for it
-        below = {**gone, **p.cells, **shift(line, p.height + 1), (p.height + 1, TYPED): CURSOR,
-                 **({(p.height + 1, EDGE): OPENING} if p.kind == '==' else {})}
-        full = [r for r in story.next_at[p.name] if r + p.height + 1 > PAGE]
-        for r in sorted(story.next_at[p.name] - set(full)) if full else [1]:
-            add(0, {**p.id, **({(1 - r, EDGE): TOP} if full else {})}, below, '==%sT~%s' % (NEXT, LIVE))
-        for r in sorted(full):
-            add(0, {**p.id, (1 - r, EDGE): TOP}, {}, '==%sT%s%s' % (NEXT, BRUSH, LIVE))
-        # If not, or on a new page, the line goes up and wipes all it passes
-        if full or p.kind == '==' and p is not story.start or any(
-                k.to == p.name for ways in story.ways.values() for k, _ in ways if p.kind == '=='):
-            row = {(0, c): '~' for c in range(WIDTH)}
-            up = {**shift(p.id, -1), (-1, 0): BRUSH}
-            stop = OPENING if p.kind == '++' else TOP
-            for mark in '~' if p.kind == '++' else '~' + OPENING:
-                add(0, {**p.id, (-1, EDGE): mark}, {**row, **shift(row, -1), **up}, '==%sM~%s' % (BRUSH, LIVE))
-            add(0, {**p.id, (-1, EDGE): stop}, {**row, **up, (-1, 0): NEXT}, '==%sM~%s' % (BRUSH, LIVE))
+    say('typing: the n-th letter of any word, and back; a word begun goes first')
+    letters = collections.defaultdict(set)
+    for p in every:
+        for k in p.links:
+            for i, (_, ch) in enumerate(k.cells[:-1]):
+                letters[i].add(ch)
+    for i, chars in sorted(letters.items()):
+        add(0, {(0, i + 1): '&'}, {(0, i + 1): '&'}, *(
+            '%s  0 %d' % (head(*h, ch, ch), BEGUN << i if i else 1) for ch in sorted(chars) for h in
+            [(COUNT[i], ch.lower(), COUNT[i + 1], TYPING)] + [(COUNT[i + 1], b, COUNT[i], LIVE) for b in BACKSPACE]))
+    say('the last letter: send off a courier. The whole line is read, to tell the word\n# from the same one elsewhere')
+    sent = {}
+    for p in every:
+        for k in p.links:
+            (r, start), n = k.cells[0][0], len(k.word)
+            line = tuple(sorted((c, ch) for (y, c), ch in p.cells.items() if y == r and ch != ' '))
+            to = sent.setdefault((start, n, line), k.to)
+            assert to == k.to, '%s: "%s" stands in the same line elsewhere, and leads to %s' % (p.name, k.word, to)
+    for (start, n, line), to in sent.items():
+        word = [(c, ch) for c, ch in line if start <= c < start + n]
+        add(start - 1, {**{(0, c): ch for c, ch in line}, (0, TEXT): MARK, (0, WAY): '~'},
+            {**{(0, c): ch for c, ch in word}, (0, WAY): story.all[to].up},
+            head(COUNT[n - 1], word[-1][1].lower(), ink=DIM, see=' ', put=' ') + '  0 %d' % LAST)
+
+    say('the courier goes up; there, if the token is back, it is written down who came')
+    called = [p for p in every if any(m[0] == p.name for ways in story.ways.values() for m, _ in ways)]
+    add(WAY, {(-1, WAY): '~'}, {(-1, WAY): '*'}, *(head(p.up, 'T') for p in called))
+    alike = collections.defaultdict(list)
+    for p in called:
+        row = {} if p.kind == '++' else {(-1, c): '~' for c in story.watch.values()}
+        row.update({(-1, c): MARK for d in (story.read, story.watch) for n, c in d.items() if n == p.name})
+        alike[tuple(sorted(row.items()))].append(p)
+    for row, ps in alike.items():
+        add(WAY, {(-1, WAY): MARK, (0, HOME): TOKEN}, {**dict(row), (0, HOME): '~'},
+            *(head(p.up, 'T', p.down) for p in ps))
+    say('down to the pen')
+    add(WAY, {(1, WAY): '~'}, {(1, WAY): '*'}, *(head(p.down, 'T') for p in every))
+
+    say('no room, or a new page: wipe on the way up, to row 1 or, after ++, to the opening')
+    pages = [p for p in called if p.kind == '==']
+    add(WAY, {(-1, WAY): '~', (1, WAY): '&'}, {(1, WAY): '&'}, *(head(p.down, 'T', see=MARK, put=p.wipe) for p in pages))
+    turns = collections.defaultdict(list)
+    for n, pens in story.full.items():
+        for pen in pens:
+            turns[pen].append(story.all[n])
+    for pen, ps in sorted(turns.items()):
+        add(WAY, {(1, WAY): '&', (PAGE - pen + 1, FLOOR): MARK}, {(1, WAY): '&'},
+            *(head(p.down, 'T', see=MARK, put=p.wipe) for p in ps))
+    row = {(0, c): '~' for c in range(WIDTH) if c != WAY}
+    whole = pages + [p for p in every if p.kind == '--' and p.name in story.full]
+    part = [p for p in every if p.kind == '++' and p.name in story.full]
+    add(WAY, {(-1, WAY): '!'}, {**row, (-1, WAY): '*'}, *(head(p.wipe, 'M', see=MARK) for p in whole))
+    add(WAY, {(-1, WAY): '!', (-1, OPENING): '~'}, {**row, (-1, WAY): '*'}, *(head(p.wipe, 'M', see=MARK) for p in part))
+    add(WAY, {(-1, WAY): MARK}, {**row, (1, WAY): MARK}, *(head(p.wipe, 'M', p.down) for p in whole + part))
+    add(WAY, {(-1, OPENING): MARK}, {**row, (-1, WAY): MARK, (-2, WAY): '&'},
+        *(head(p.wipe, 'M', put=p.down) for p in part))
+
+    say('the paragraphs')
+    for p in every:
+        end = p.height + 2      # the new row of the pen, from the courier
+        cells = {(r + 1, c): ch for (r, c), ch in p.cells.items()}
+        cells.update({(r + 2, TEXT): MARK for r in range(p.height) if p.links})
+        cells.update({(r + 1, c - 1): COUNT[0] for k in p.links for (r, c), _ in k.cells[:1]})
+        cells.update({(1, WAY): '~', (end, WAY): MARK,
+                      **({(1, HOME): DIMMER} if p.kind == '--' else {(end, HOME): TOKEN})})
+        if p.kind == '==':
+            cells[end, OPENING] = MARK
+        if p.name in story.dims:
+            cells.update({(end, c): ch for (_, c), ch in p.number.items()})
+        room = {(r + 1, FLOOR): '~' for r in range(p.height + 1)} if p.name in story.full else {}
+        add(WAY, {(1, WAY): MARK, **room, **({(-1, WAY): MARK} if p.kind == '==' else {})}, cells,
+            head(p.down, 'T', ink=LIVE))
+
+    say('the token goes home; after -- it leaves signs, which turn the text dim')
+    add(HOME, {(-1, HOME): '~'}, {(-1, HOME): '*'}, head(TOKEN, 'T'))
+    if any(p.kind == '--' for p in every):
+        add(HOME, {(-1, HOME): '~'}, {(-1, HOME): '*', (0, DIMS): SIGN}, head(DIMMER, 'T'))
+        add(HOME, {(-1, HOME): MARK}, {}, head(DIMMER, 'T', TOKEN))
+        add(DIMS, {(0, NUMBER): '~'}, {}, head(SIGN, 'T'))
+    for n in story.all:
+        p = story.all[n]
+        if n in story.dims:
+            cells = {(r - p.height - 1, c): ch for (r, c), ch in p.cells.items()}
+            cells.update({(r - p.height - 1, c - 1): '~' for k in p.links for (r, c), _ in k.cells[:1]})
+            add(DIMS, p.number, {**cells, **{c: '~' for c in p.number}}, head(SIGN, 'T', ink=DIM))
+    if story.watch:
+        say('what goes on by itself')
+    for n, c in story.watch.items():
+        for a in story.all[n].auto:
+            add(HOME, {(-1, HOME): MARK, (-1, c): MARK, (0, WAY): '~',
+                       **{(-1, story.read[m]): MARK for m in a.yes}, **{(-1, story.read[m]): '~' for m in a.no}},
+                {(0, WAY): story.all[a.to].up}, head(TOKEN, 'T', TOKEN))
     return '\n'.join(out)
 
 
