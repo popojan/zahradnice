@@ -36,7 +36,8 @@ PETRI = "iiiii" + "TTTTeTTTTeoTTTTeTTTTepwfd" * 12
 CASES = [
     ("programs/petri.cfg", PETRI, "20,61"),
     ("programs/chase.cfg", "T" * 3000, "25,41"),
-    ("programs/cubes/index.cfg", "T" * 4000, "25,43"),
+    ("programs/cubes/heap.cfg", "gTTTTTTTT" * 500, "25,43"),
+    ("programs/cubes/climb.cfg", "T" * 1500 + "gTTTTwTeTgTTsTd" * 200, "25,43"),
     ("programs/mines.cfg", "TTW" * 700 + "~" + "T" * 900, "18,50"),
     ("programs/ants.cfg", "T" * 600, "30,80"),
     ("programs/life-setup.cfg", "TTTTeTdTeTdTeTsTeTaTaTeTwTwTdTeTTf" + "T" * 400, "20,41"),

@@ -51,6 +51,8 @@ Access programs through the main menu (`programs/index.cfg`) or run directly:
 * **cubes**
   * a heap of cubes in orthographic view, built and dug with the mouse; the
     screen wraps, so its stairs lead up to where they started
+* **climb** (`programs/cubes/climb.cfg`)
+  * walk those stairs yourself, while the heap grows
 * **mines**
   * minesweeper; the mines are on the screen, in the ink of their cover
 * **primes** (`programs/primes/`)
