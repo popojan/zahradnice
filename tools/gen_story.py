@@ -187,8 +187,9 @@ class Story:
             more = before[todo.pop()] - good
             good |= more
             todo += more
-        for at in self.ways:
-            assert at in good, 'no way to an end: ' + ' '.join(n for n, _ in self.path[at])
+        # the trap itself first, not all the places that lead to it
+        for at in sorted(set(self.ways) - good, key=lambda at: (len(self.ways[at]), len(self.path[at]))):
+            raise AssertionError('no way to an end: ' + ' '.join(n for n, _ in self.path[at]))
         unseen = set(self.all).difference(*(at.live for at in self.ways))
         assert not unseen, 'never read: ' + ', '.join(sorted(unseen))
 
@@ -267,7 +268,7 @@ def generate(story, wipe=20):
     for pen, ps in sorted(turns.items()):
         add(WAY, {(1, WAY): '&', (PAGE - pen + 1, FLOOR): MARK}, {(1, WAY): '&'},
             *(head(p.down, 'T', see=MARK, put=p.wipe) for p in ps))
-    row = {(0, c): '~' for c in range(WIDTH) if c != WAY}
+    row = {(0, c): '~' for c in range(WIDTH) if c not in (WAY, FLOOR)}     # the floor stays
     whole = pages + [p for p in every if p.kind == '--' and p.name in story.full]
     part = [p for p in every if p.kind == '++' and p.name in story.full]
     add(WAY, {(-1, WAY): '!'}, {**row, (-1, WAY): '*'}, *(head(p.wipe, 'M', see=MARK) for p in whole))

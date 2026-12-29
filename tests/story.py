@@ -62,11 +62,12 @@ WAIT = ('T' * 110 + 'MT' * 24) * 2 + 'T' * 110
 BLANKS = gen.COUNT + gen.TOKEN + gen.DIMMER + gen.SIGN + gen.SEED
 
 
-def screen(cfg, keys):
-    """{(row, col): (char, colour)} without what is blank."""
+def screen(cfg, keys, before, after=None):
+    """{(row, col): (char, colour)} without what is blank, from picture to picture."""
     out = subprocess.run(
         [os.path.join(REPO, 'zahradnice-headless'), '--seed', '1', '--screen', '24,80', '--input', '@-',
-         '--dump-screen', '-.ansi', cfg], input=WAIT + keys, capture_output=True, text=True).stdout
+         '--dump-screen', '-.ansi', *(('--from', before) if before else ()),
+         *(('--save', after) if after else ()), cfg], input=keys, capture_output=True, text=True).stdout
     cells = {}
     for r, line in enumerate(out.split('\n')):
         c, ink = 0, ''
@@ -101,12 +102,13 @@ def model(story, path):
 
 
 def visit(args):
-    source, cfg, place = args
+    # From the picture of the place before this one, and leaving one of its own.
+    source, cfg, place, before, done, after = args
     story = gen.Story(source)
     path = story.path[place]
     def typed(word):
         return ''.join(c + 'T' for c in word)
-    keys = ''.join(typed(story.all[w[0]].links[w[1]].word) + WAIT for _, w in path if w)
+    keys = ''.join(typed(story.all[w[0]].links[w[1]].word) for _, w in path[done:] if w) + WAIT
     shown, used = model(story, path)
     want, words = {}, []
     for r, name, live in shown:
@@ -118,7 +120,7 @@ def visit(args):
         words += [(k.word, [(r + y, x) for (y, x), _ in k.cells])
                   for i, k in enumerate(p.links) if live and (name, i) not in used]
     where = '%s after %s' % (path[-1][0] if path else 'start', ' '.join(n for n, _ in path[:-1]))
-    got = screen(cfg, keys)
+    got = screen(cfg, keys, before, after)
     if {p: x[0] for p, x in got.items()} != {p: x[0] for p, x in want.items()}:
         return 'text differs at ' + where
     inks = {(want[p][1], x[1]) for p, x in got.items()}
@@ -128,18 +130,18 @@ def visit(args):
         return 'the generator thinks otherwise of what is live at ' + where
     # type all but the last letter of each live word, look, and take it back
     for word, cells in words:
-        half = screen(cfg, keys + typed(word[:-1]))
+        half = screen(cfg, typed(word[:-1]), after)
         lit = {p for p in half if half[p] != got.get(p)}
         if lit != set(cells[:-1]) or {p: x[0] for p, x in half.items()} != {p: x[0] for p, x in got.items()}:
             return '"%s" lights up wrong at %s' % (word, where)
-        if screen(cfg, keys + typed(word[:-1]) + typed('\x7f') * len(word)) != got:
+        if screen(cfg, typed(word[:-1]) + typed('\x7f') * len(word), after) != got:
             return 'backspace leaves a trace of "%s" at %s' % (word, where)
     # leave each word half typed, go for another, then finish the first
     letters = [set(w) for w, _ in words]
     for i, (one, _) in enumerate(words):
         for j, (two, _) in enumerate(words):
             if i != j and not letters[i] & letters[j]:
-                a, b = (screen(cfg, keys + typed(k)) for k in (one[:2] + two[:-1] + one[2:-1],
+                a, b = (screen(cfg, typed(k), after) for k in (one[:2] + two[:-1] + one[2:-1],
                                                                one[:-1] + two[:-1] + '#%9'))
                 if a != b or sum(a[p] != got[p] for p in got) != len(one) + len(two) - 2:
                     return '"%s" and "%s" get in the way of each other at %s' % (one, two, where)
@@ -170,7 +172,19 @@ def main():
                 print('%s %s.cfg is what its story gives' % ('ok  ' if same else 'FAIL', name))
             # where a > is about to fire nobody stays
             places = [at for at in story.ways if not story.autos(at)]
-            bad = [b for b in pool.map(visit, [(source, cfg, at) for at in places], chunksize=4) if b]
+            bad, picture = [], {}
+            for depth in range(1 + max(len(story.path[at]) for at in story.ways)):
+                todo = []
+                for i, at in enumerate(a for a in story.ways if len(story.path[a]) == depth):
+                    came = tuple(story.path[at])
+                    # the last picture on the way here, and how far on the way it is
+                    before, done = picture.get(came[:-1], (None, 0))
+                    if story.autos(at):
+                        picture[came] = before, done
+                        continue
+                    picture[came] = '%s-%d-%d' % (cfg, depth, i), depth
+                    todo.append((source, cfg, at, before, done, picture[came][0]))
+                bad += [b for b in pool.map(visit, todo) if b]
             ok &= not bad
             print('%s %s: %d places, each with a way to an end%s'
                   % ('FAIL' if bad else 'ok  ', name, len(places),
