@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate programs/galton.cfg -- a Galton board, falling any way you like.
 
-python3 tools/gen_galton.py > programs/galton.cfg
+python3 tools/gen_galton.py --per 4 > programs/galton.cfg
 python3 tools/gen_galton.py --fall right > /tmp/wide.cfg
 
 Everything is laid out in (along, across): cells in the direction of the fall
@@ -24,14 +24,16 @@ FALLS = {
 }
 UNIT = 1, 2                                 # rows, columns
 FULL, BALL, PEG, FLOOR = '█●·░'
+HEAVY, LIGHT = '◉○'  # a counted ball: it is the one to raise the bar, or it is not
+DIGITS = '0123456789abcdefghijklmnopqrstuvwxyz'      # so S and T, which set up, are capitals
 RESERVE = 1         # cells left in a bin when the spout shuts, for the late balls
 SHUT = 2**20        # a weight nothing else comes near
 PEGS, BALLS, BARS = '7', '3', '6'           # colours
 
 
 class Board:
-    def __init__(self, fall='down', levels=10):
-        self.fall, self.levels = fall, levels
+    def __init__(self, fall='down', levels=10, per=1):
+        self.fall, self.levels, self.per = fall, levels, per
         (self.dr, self.dc), part, self.negative, spout, self.at, self.floor, self.tick = FALLS[fall]
         self.open, self.shut = spout
         self.stack = part + FULL            # by the number of balls, from one
@@ -47,6 +49,12 @@ class Board:
     def pegs(self):
         return [((i + 1) * self.along, (2 * j - i + 1) * self.across)
                 for i in range(1, self.levels + 1) for j in range(i)]
+
+    def counters(self):
+        """In the gap beside each bin's mouth. From the middle, so that the bar
+        shows the nearest eighth."""
+        return {self.cell(self.exit + self.along, k + self.across): DIGITS[self.per // 2]
+                for k in self.bins if self.per > 1}
 
     def ink(self, n):
         """Colours of a cell with n balls in it."""
@@ -71,6 +79,13 @@ def head(anchor, new, ink, weight, score=0):
     return '==%sM%s%s   %d %s' % (anchor, new, ink, score, weight)
 
 
+COUNTING = '''\
+# A cell of a bin counts to 8 x %d. The digit beside the mouth of a bin counts
+# the balls that enter: every %dth goes on as `◉` and raises the bar by an eighth,
+# the others as `○`, which only score.
+'''
+
+
 def generate(b, tick=None, flow=60, bias=50):
     at, near = b.cell, b.along
     out = ['''\
@@ -83,7 +98,7 @@ def generate(b, tick=None, flow=60, bias=50):
 # its own side, a ball in a crowd would be pushed to the free one, and the bell
 # would be a picture of the traffic.
 #
-# A cell of a bin counts to eight. The spout shuts when a bin is nearly full.
+%s# The spout shuts when a bin is nearly full.
 # TICK is ms per move of one ball, whichever; GO_A and GO_B are the two sides of
 # a peg, 100 together; FLOW is how willing the spout is, a ball's move being 100.
 #parameter TICK %s
@@ -98,7 +113,8 @@ def generate(b, tick=None, flow=60, bias=50):
 
 ^
 ^%s%s
-^S%s''' % (tick or b.tick, bias, 100 - bias, flow, BALL, FLOOR, b.floor, b.at)]
+^S%s''' % (COUNTING % ((b.per,) * 2) if b.per > 1 else '# A cell of a bin counts to eight.\n',
+            tick or b.tick, bias, 100 - bias, flow, BALL + HEAVY + LIGHT, FLOOR, b.floor, b.at)]
 
     def say(text, *rules):
         out.append('\n# ' + text)
@@ -107,7 +123,8 @@ def generate(b, tick=None, flow=60, bias=50):
     say('keys, from the floor: that is always there',
         rule({}, {}, *('=%s%s%s' % (s, FLOOR, k) for s, k in ('Qq', 'Xx', 'Z~'))))
     say('the board',
-        rule({}, {at(*p): PEG for p in b.pegs()}, head('S', b.open, PEGS + '0', 1)))
+        rule({}, b.counters(), head('S', 'T', BALLS + '0', 1)),
+        rule({}, {at(*p): PEG for p in b.pegs()}, head('T', b.open, PEGS + '0', 1)))
     say('the spout: a ball, or enough',
         rule({at(near): '~'}, {at(near): BALL}, head(b.open, ' ', BALLS + '0', '{FLOW}')),
         *(rule({at(b.exit + 1 + RESERVE, k): FULL}, {}, head(b.open, b.shut, PEGS + '0', SHUT))
@@ -116,9 +133,16 @@ def generate(b, tick=None, flow=60, bias=50):
     say('a peg',
         *(rule({at(near): PEG, **sides}, {at(near, s * b.across): BALL},
                head(BALL, '~', BALLS + '0', w)) for s, w in ((-1, '{GO_A}'), (1, '{GO_B}'))))
+    fallers, raiser = [BALL], BALL
+    if b.per > 1:
+        fallers, raiser, by = [HEAVY, LIGHT], HEAVY, at(near, b.across)
+        say('a bin: count',
+            *(rule({by: DIGITS[n]}, {by: DIGITS[(n + 1) % b.per]},
+                   head(BALL, HEAVY if n + 1 == b.per else LIGHT, BALLS + '0', 100))
+              for n in range(b.per)))
     say('a bin: fall',
-        rule({at(i): '~' for i in range(1, near + 1)}, {at(near): BALL},
-             head(BALL, '~', BALLS + '0', 100)))
+        *(rule({at(i): '~' for i in range(1, near + 1)}, {at(near): x},
+               head(x, '~', BALLS + '0', 100)) for x in fallers))
 
     def bar(a, n):
         return {at(a, w): b.stack[n - 1] for w in range(1 - b.across, b.across)}
@@ -128,11 +152,14 @@ def generate(b, tick=None, flow=60, bias=50):
         free = {at(i): '~' for i in range(1, d)}
         for n in range(1, 8):
             land.append(rule({**free, at(d): b.stack[n - 1]}, bar(d, n + 1),
-                             head(BALL, '$', b.ink(n + 1), 100, 1)))
+                             head(raiser, '$', b.ink(n + 1), 100, 1)))
         for ground in FLOOR, FULL:
             new = bar(d - 1, 1)
             own = new.pop((0, 0), '$')
-            land.append(rule({**free, at(d): ground}, new, head(BALL, own, b.ink(1), 100, 1)))
+            land.append(rule({**free, at(d): ground}, new, head(raiser, own, b.ink(1), 100, 1)))
+        if b.per > 1:
+            land += [rule({**free, at(d): ground}, {}, head(LIGHT, '$', BALLS + '0', 100, 1))
+                     for ground in b.stack + FLOOR]
     say('land: one more eighth, or the first one of the next cell', *land)
     return '\n'.join(out)
 
@@ -141,11 +168,13 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--fall', choices=FALLS, default='down')
     p.add_argument('--levels', type=int, default=10, help='rows of pegs')
+    p.add_argument('--per', type=int, default=1, metavar='N', choices=range(1, len(DIGITS) + 1),
+                   help='balls to an eighth of a cell, 1 to %d' % len(DIGITS))
     p.add_argument('--tick', type=float, help='ms per move')
     p.add_argument('--flow', type=int, default=60)
     p.add_argument('--bias', type=float, default=50, help='percent to the left (down), up (right, left)')
     a = p.parse_args()
-    print(generate(Board(a.fall, a.levels), a.tick, a.flow, a.bias))
+    print(generate(Board(a.fall, a.levels, a.per), a.tick, a.flow, a.bias))
 
 
 if __name__ == '__main__':

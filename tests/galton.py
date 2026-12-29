@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """tools/gen_galton.py: every ball is followed from the spout to its bin, by the
-trace. The bins on the screen must hold just those balls, and the balls must
+trace. The bins on the screen, and their counters, must hold just those balls, and the balls must
 have gone each way at a peg as often as they should -- in a crowd as well."""
 
 import collections
@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, 'tools'))
@@ -19,16 +19,18 @@ import gen_galton as gen  # noqa: E402
 FIRST = 150     # balls counted per run: when a run ends depends on its bins
 
 
-def play(tmp, seed, fall, levels, screen, flow, bias):
-    b = gen.Board(fall, levels)
-    name = os.path.join(tmp, '-'.join(map(str, (seed, fall, levels, screen, flow, bias))))
+def play(tmp, seed, fall, levels, screen, flow, bias, per):
+    b = gen.Board(fall, levels, per)
+    name = os.path.join(tmp, '-'.join(map(str, (seed, fall, levels, screen, flow, bias, per))))
     text = gen.generate(b, flow=flow, bias=bias)
     with open(name + '.cfg', 'w') as f:
         f.write(text + '\n')
+    rows, cols = map(int, screen.split(','))
+    enough = 25 * (rows if b.dr else cols) ** 2 * per   # checked below: none is left
     dump = subprocess.run(
         [os.path.join(REPO, 'zahradnice-headless'), '--seed', str(seed), '--screen', screen,
          '--input', '@-', '--trace', name, '--dump-screen', '-.ansi', name + '.cfg'],
-        input='M' * 200000, capture_output=True, text=True).stdout
+        input='M' * enough, capture_output=True, text=True).stdout
     # the two rules of a peg, by their line
     lines = text.split('\n')
     go = {lines.index(gen.head(gen.BALL, '~', gen.BALLS + '0', w)) + 1: s
@@ -43,16 +45,17 @@ def play(tmp, seed, fall, levels, screen, flow, bias):
             dr, dc = b.cell(b.along)
             where[r + dr, c + dc] = len(balls)
             balls.append(0)
-        elif h[2] == gen.BALL:
+        elif h[2] in (gen.BALL, gen.HEAVY, gen.LIGHT):
             i = where.pop((r, c))
+            dr, dc = b.cell(b.along)
             if src in go:
                 s = go[src]
                 balls[i] += s
                 sides[s] += 1
                 dr, dc = b.cell(b.along, s * b.across)
-            elif h[4] == '~':
-                dr, dc = b.cell(b.along)
-            else:
+            elif h[4] in (gen.HEAVY, gen.LIGHT):
+                dr = dc = 0
+            elif h[4] != '~':
                 landed += 1
                 continue
             assert (r + dr, c + dc) not in where, 'two balls in one cell'
@@ -69,7 +72,9 @@ def play(tmp, seed, fall, levels, screen, flow, bias):
                 paper = 0 if n in (0, 49) else n - 40 if 40 <= n < 48 else paper
         rows.append(row)
     cells = {(r, c): x for r, row in enumerate(rows) for c, x in enumerate(row) if r}
-    (r0, c0), = [p for p, x in cells.items() if x[0] == b.shut]
+    spout = [p for p, x in cells.items() if x[0] == b.shut]
+    assert len(spout) == 1, 'the spout is not shut'
+    r0, c0 = spout[0]
     want, bins = collections.Counter(balls), []
     for k, across in enumerate(b.bins):
         n = 0
@@ -79,6 +84,9 @@ def play(tmp, seed, fall, levels, screen, flow, bias):
             if ch == gen.FLOOR:
                 break
             n += b.stack.index(ch) + 1 if ch in b.stack else 0
+        if per > 1:
+            dr, dc = b.cell(b.exit + b.along, across + b.across)
+            n = n * per + gen.DIGITS.index(cells[r0 + dr, c0 + dc][0]) - per // 2
         bins.append(n)
     assert not where and landed == len(balls), 'balls left on the board'
     assert bins == [want[2 * k - levels] for k in range(levels + 1)], 'bins differ from the balls'
@@ -89,14 +97,16 @@ def play(tmp, seed, fall, levels, screen, flow, bias):
 
 def main():
     seeds = int(sys.argv[1]) if len(sys.argv) > 1 else 24
-    cases = [('down', 10, '24,80', 60, 50), ('right', 10, '24,80', 60, 50),
-             ('left', 10, '24,80', 60, 50), ('down', 10, '24,80', 100000, 50),
-             ('right', 11, '24,80', 100000, 50), ('down', 7, '50,81', 60, 30)]
+    cases = [('down', 10, '24,80', 60, 50, 1), ('right', 10, '24,80', 60, 50, 1),
+             ('left', 10, '24,80', 60, 50, 1), ('down', 10, '24,80', 100000, 50, 1),
+             ('right', 11, '24,80', 100000, 50, 1), ('down', 7, '50,81', 60, 30, 1),
+             ('down', 10, '24,80', 60, 50, 4), ('down', 10, '24,80', 100000, 50, 36),
+             ('right', 10, '24,80', 100000, 50, 2), ('left', 9, '24,80', 60, 40, 3)]
     ok = True
-    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(max(1, os.cpu_count() * 3 // 4)) as pool:
+    with tempfile.TemporaryDirectory() as tmp, ProcessPoolExecutor(max(1, os.cpu_count() * 3 // 4)) as pool:
         runs = [(c, [pool.submit(play, tmp, s, *c) for s in range(1, seeds + 1)]) for c in cases]
-        for (fall, levels, screen, flow, bias), jobs in runs:
-            name = '%-5s %2d levels, flow %6d, bias %d' % (fall, levels, flow, bias)
+        for (fall, levels, screen, flow, bias, per), jobs in runs:
+            name = '%-5s %2d levels, flow %6d, bias %d, per %2d' % (fall, levels, flow, bias, per)
             try:
                 got = [j.result() for j in jobs]
             except AssertionError as e:
