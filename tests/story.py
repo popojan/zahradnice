@@ -187,6 +187,40 @@ def puzzle(cfg, story, name, before):
     return None if look({}, ',x')[0][p.letters[-1]] == {'X'} else 'the round of men is broken'
 
 
+def letter(cfg, story, name, before):
+    """The page where the player writes: the men are the right ones, flags go to the
+    hand that is up, nothing is left of what is taken back, and it goes off only if
+    it begins as it must."""
+    p, D = story.all[name].puzzle, gen.dancing_men
+
+    def look(keys):
+        got = screen(cfg, ''.join(c + 'TT' for c in keys.replace(' ', '~')) + 'T' * 110 + 'MT' * 24 + 'T' * 110, before)
+        at = lambda r, c: got.get((gen.TOP + r, gen.LEFT + c), (' ',))[0]
+        return ([''.join(at(p.LINE + y, x) for x in range(60)).rstrip() for y in range(4)],
+                ' '.join(''.join(at(p.notes + y, x) for x in range(60)).strip() for y in range(3)).strip(), got)
+
+    def line(text):
+        rows = [r.rstrip() for r in D.lines(text)]
+        letters = text.replace(' ', '')
+        return rows + [''.join(' %s  ' % c for c in letters) + ' _']
+
+    empty = look('')
+    for text in ('COME HERE AT ONCE', 'NEVER', 'SHE IS IN'):
+        if look(text.lower())[0] != line(text):
+            return '%s is written: %s' % (text, look(text.lower())[0])
+    if look('come here at once ' + '\x7f' * 20)[2] != empty[2]:
+        return 'something is left of a line that was taken back'
+    if look('cxowmkezz')[0] != line('COME'):
+        return 'a letter without a man was written'
+    if look('nevergiveinmen')[0] != look('nevergiveinmenhere')[0]:
+        return 'the line runs over its end'
+    for text, goes in (('come', 1), ('come at once', 1), ('never', 0), ('comes', 0), ('here', 0), ('', 0)):
+        note = look(text + '1')[1]
+        if (note == p.NO) == bool(goes) or not goes and note != p.NO:
+            return '"%s" %s' % (text, 'does not go off' if goes else 'goes off')
+    return None
+
+
 def main():
     ok = True
     for why, source in TRAPS.items():
@@ -227,7 +261,8 @@ def main():
             for n, p in story.all.items():
                 if p.puzzle:
                     before = next(f for way, (f, _) in picture.items() if way and way[-1][0] == n)
-                    bad += [b for b in [puzzle(cfg, story, n, before)] if b]
+                    check = letter if isinstance(p.puzzle, gen.dancing_men.Letter) else puzzle
+                    bad += [b for b in [check(cfg, story, n, before)] if b]
             ok &= not bad
             print('%s %s: %d places, each with a way to an end%s'
                   % ('FAIL' if bad else 'ok  ', name, len(places),

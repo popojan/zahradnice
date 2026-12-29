@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The cipher of the Dancing Men: the figures, and a page to break it on.
+"""The cipher of the Dancing Men: the figures, a page to break it on, and one to
+write in it.
 
     python3 tools/dancing_men.py AM HERE ABE SLANEY
 
@@ -100,6 +101,7 @@ class Puzzle:
         self.notes = 5 * len(rows) + 1
         self.height = self.notes + 3
         self.letters = list(self.men)           # in the order they appear
+        self.posts = len(self.letters)          # how far apart: this tells one page from another
         for m in self.men.values():
             self.cells.update(m)
         self.cells.update({p: '_' for ps in self.slots.values() for p in ps})
@@ -154,6 +156,68 @@ class Puzzle:
         add(-1, {**posts, **up({p: c for c, ps in self.slots.items() for p in ps})},
             {**up(self.note(self.SOLVED)), (0, n): done}, head(post, 'T', post, '70'))
         add(n, {(0, way): '~', (0, n + 1): '~'}, {(0, way): ups[0]}, head(done, '~', '~', '00', ' ', ' ') + '  0 %d' % 2**50)
+
+
+class Letter:
+    """The other way round: above are the men that are known, below the player writes
+    a line in them. A letter that has no man cannot be written. It is for `sent` if
+    it begins with the word it must; or the player leaves it to Holmes, `given`."""
+
+    FIRST = 'COME'
+    INTRO = 'What you write is written in men. SPACE gives the last one a flag, and ends a word.'
+    CONTROL = 'BACKSPACE takes back   1 it is ready   2 let Holmes write it'
+    NO = ('“Would that bring him?” says Holmes. “Think what she would write to him, if she '
+          'wanted him at that door. He has used the word himself.”')
+    LINE = 11                   # the first row written on
+
+    def __init__(self, sent, given, known):
+        self.cells, half = {}, (len(known) + 1) // 2
+        known = sorted(known)
+        assert half * WIDE <= ACROSS and set(self.FIRST) <= set(known)
+        for i, letter in enumerate(known):
+            r, c = 1 + 5 * (i // half), WIDE * (i % half)
+            self.cells.update({(r + y, c + x): ch for y, line in enumerate(man(letter))
+                               for x, ch in enumerate(line) if ch != ' '})
+            self.cells[r + 3, c + 1] = letter
+        self.known, self.slots = known, self.LINE + 3
+        self.posts = 10 + len(known)
+        self.notes, self.height = self.slots + 2, self.slots + 5
+        self.cells[self.slots, 1] = '_'
+        self.cells.update(self.note(self.INTRO))
+        self.exits = [(sent, 'come here at once1'), (given, '2')]
+
+    note = Puzzle.note
+
+    def marks(self, blanks):
+        # the last post ends the line: its last place is only for the pen
+        return {(5, -1): blanks[0], (5, self.posts): blanks[0], (self.slots, 0): blanks[1],
+                (self.slots, ACROSS): blanks[0]}
+
+    def rules(self, add, head, blanks, way, ups):
+        """As for Puzzle. The pen is a blank before the `_`, which no text has."""
+        post, pen = blanks[:2]
+        here = {(0, 1): '_'}
+        for letter in self.known:
+            drawn = {(y - 3, x): ch for y, line in enumerate(man(letter)) for x, ch in enumerate(line) if ch != ' '}
+            add(0, {**here, (0, WIDE): '~'},
+                {**drawn, (0, 1): letter, (0, WIDE): pen, (0, WIDE + 1): '_'}, head(pen, letter.lower(), '~', '70'))
+        wiped = {(y, x): '~' for y in range(-3, 1) for x in range(-WIDE, 2)}
+        add(0, {**here, (0, 1 - WIDE): '!'}, {**{p: ch for p, ch in wiped.items() if p != (0, 0)},
+                                              (0, -WIDE): pen, (0, 1 - WIDE): '_'},
+            *(head(pen, k, '~', '70', '~') for k in '\u0107\x7f\b'))
+        # the flag goes to the hand that is up, out or down
+        for y, hand in (-3, '/'), (-2, '-'), (-2, '\\'):
+            add(0, {**here, (y, -2): hand, (y, -1): '~'}, {(y, -1): '▸'}, head(pen, '~', pen, '70'))
+        posts = {(0, self.posts): post, (0, self.posts + 1): '~'}
+        up = lambda cells: {(r - 5, c): ch for (r, c), ch in cells.items()}
+        word = {(self.slots, 1 + WIDE * i): ch for i, ch in enumerate(self.FIRST)}
+        last = WIDE * len(self.FIRST)
+        flag = {(self.LINE + ('▸' not in man(self.FIRST[-1], True)[0]), last - 1): '▸'}
+        ready = head(post, '1', post, '00', ' ', ' ') + '  0 %d' % 2**50
+        for end in flag, {(self.slots, last + 1): '_'}:
+            add(-1, {**posts, (0, way): '~', **up({**word, **end})}, {(0, way): ups[0]}, ready)
+        add(-1, posts, up(self.note(self.NO)), head(post, '1', post, '70'))
+        add(-1, {**posts, (0, way): '~'}, {(0, way): ups[1]}, head(post, '2', post))
 
 
 if __name__ == '__main__':

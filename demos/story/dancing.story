@@ -579,7 +579,242 @@ passed there.”
 
 -- nothing
 “It's a terrible business. They are shot, both Mr. Hilton Cubitt and his
-wife.”
+wife. She shot him and then herself, so the servants say. He's dead, and
+her life is [despaired] of.”
+
+== despaired
+Without a word Holmes hurries to a carriage, and during the long seven
+miles' drive he never opens his mouth. Seldom have you seen him so
+utterly despondent.
+
+At last the driver points with his whip to two old brick and timber
+[gables], which project from a grove of trees. “That's Ridling Thorpe
+Manor,” says he.
+
+-- gables
+In front of the door, beside the tennis lawn, stand the black toolhouse
+and the pedestalled sundial. You feel that you have been here [before].
+
+== before
+A dapper little man, with a quick, alert manner and a waxed moustache,
+introduces himself as Inspector Martin, of the Norfolk Constabulary.
+
+“Why, Mr. Holmes, the crime was only committed at three this morning. How
+could you hear of it in London, and get to the spot as soon as I?”
+
+“I came in the hope of [preventing] it.”
+
+-- preventing
+“I have only the evidence of the dancing men. I will explain the matter
+to you later. Meanwhile, since it is too late to prevent this tragedy, I
+am very anxious to ensure that justice be [done -> servants].”
+
+== servants
+The old hall has been turned into a court of investigation. Holmes sits
+in a great, old-fashioned chair, his inexorable eyes gleaming out of his
+haggard face.
+
+The housemaid and the cook tell their story clearly enough. They were
+aroused by the sound of an explosion, which was followed a minute later
+by a second one. They slept upon the top floor, and from the moment that
+they ran out of their rooms they were conscious of the smell of [powder].
+
+-- powder
+“I commend that fact very carefully to your attention,” says Holmes to
+the inspector. “And now let us see the [study -> chamber].”
+
+== chamber
+It is a small room, lined on three sides with books. The squire lies
+stretched across it, shot through the heart, from the front. The revolver
+lay upon the floor midway between the two of them, and two barrels of it
+had been emptied.
+
+On the writing-table there are a [candle] and a lady's [handbag]. Behind
+it an ordinary [window -> sash] looks out upon the garden.
+
+++ candle
+It has not guttered. “So the door and the window were open together, or
+the smoke would not have gone so rapidly through the house,” says Holmes.
+“But only for a very short time.”
+
+++ handbag
+Twenty fifty-pound notes of the Bank of England, held together by an
+india-rubber band. Nothing else.
+
+-- sash
+It was found shut, and fastened upon the inside. Holmes's long, thin
+finger points to a hole, which has been drilled right through the lower
+sash, about an inch above the bottom.
+
+“By George!” cries the inspector. “How ever did you see that?”
+
+“Because I [looked] for it.”
+
+== looked
+“Then a third shot has been fired, and therefore a third person must have
+been present.”
+
+“Who stood outside this opening, and fired through it. The woman's first
+instinct would be to shut and [fasten] the window.”
+
+-- fasten
+Outside, the flowers are trampled down, and the soft soil is imprinted
+all over with footmarks: large, masculine feet, with peculiarly long,
+sharp toes. Holmes hunts about like a retriever after a wounded bird, and
+picks up a little brazen [cylinder].
+
+-- cylinder
+“The third cartridge. I really think, Inspector Martin, that our case is
+almost complete. First of all I wish to know whether there is any [inn]
+in this neighbourhood known as Elrige's.”
+
+== inn
+None of the servants has heard of such a place. But the stable-boy
+remembers a farmer of that name, some miles off, in the direction of East
+Ruston.
+
+“Perhaps they have not heard yet of all that happened here during the
+night?”
+
+“Maybe not, sir.”
+
+A curious smile plays over Holmes's face. “Saddle a horse, my lad. I
+shall wish you to take a [note -> owe].”
+
+== owe
+He takes from his pocket the slips of the dancing men, and with them a
+sheet of his own.
+
+“I owe you every atonement, Watson, for having allowed your natural
+curiosity to remain so long unsatisfied. E is the most common letter in
+the alphabet, and here is the man who stands for it. The flags break the
+sentence up into words. Now, the single word has two E's, the second and
+the fourth of five. As a reply to an appeal, it can only be [never ->
+appeal].”
+
+-- appeal
+“And if the appeal came from someone who had been intimate with the lady
+in her early life, two E's with three letters between might very well
+stand for [Elsie -> rest].”
+
+== rest
+“She was asked to COME. After that they had no secrets, except the one
+that I read too late.”
+
+He pushes the sheet across to you, and a pencil.
+
+“There is a man at Elrige's Farm who would come to this house for one
+person in the world. He must never doubt that it is she who [writes].”
+
+== writes
+! lad himself AMHERBSLNYTIGCOVPD
+
+== himself
+“Then I must do it,” says Holmes. He writes four words, and he smiles at
+them, but it is not a pleasant smile.
+
+“And now the [lad].”
+
+== lad
+The outside of the note is addressed in straggling, irregular characters,
+very unlike Holmes's usual precise hand. The boy is to put it into the
+hands of Mr. Abe Slaney, and to answer no questions of any sort.
+
+The business is now out of your hands. You must while away the [time] as
+best you may.
+
+-- time
+“If I am not very much mistaken,” says Holmes, “here is the gentleman
+himself, coming up the [drive -> strides].”
+
+== strides
+He is a tall, handsome, swarthy fellow, clad in a suit of grey flannel,
+with a Panama hat, a bristling black beard, and a great, aggressive
+hooked nose. He swaggers up the path as if the place belonged to him.
+
+“We had best take up our position behind the door. You will need your
+handcuffs, inspector.”
+
+You hear his loud, confident [peal] at the bell.
+
+-- peal
+The door opens, and the man steps in. In an instant Holmes claps a pistol
+to his head, and Martin slips the handcuffs over his wrists.
+
+“Well, gentlemen, you have the drop on me this time. But I came here in
+answer to a letter from Mrs. Hilton Cubitt. Don't tell me that she helped
+to set a [trap] for me?”
+
+== trap
+“Mrs. Hilton Cubitt was seriously injured, and is at death's door.”
+
+The man gives a hoarse cry of grief, which rings through the house.
+
+“You're crazy! It was he that was hurt, not she. I may have threatened
+her, God forgive me, but I would not have touched a hair of her pretty
+[head].”
+
+-- head
+He sinks with a deep groan on to the settee, and buries his face in his
+manacled hands. For five minutes he is [silent].
+
+== silent
+“I have nothing to hide from you, gentlemen. There were seven of us in a
+gang in Chicago, and Elsie's father was the boss of the Joint. It was he
+who invented that writing, which would pass as a child's scrawl, unless
+you just happened to have the [key].”
+
+-- key
+“She couldn't stand the business, so she gave us all the slip, and got
+away to London. I tried all I could to coax her away. Then my temper got
+the better of me, and I began to [threaten] her.”
+
+== threaten
+“She said that she would come down at three in the morning, and speak
+with me through the end window, if I would go away afterwards and leave
+her in peace. She brought money with her, trying to bribe me to go. This
+made me mad, and I caught her arm, and tried to pull her through.”
+
+“At that moment in rushed the husband, with his [revolver -> fired] in
+his hand.”
+
+-- fired
+“He fired, and missed me. I pulled off almost at the same instant, and
+down he dropped. As I went across the garden I heard the window [shut]
+behind me.”
+
+== shut
+“Can I see her first?”
+
+“No,” says Inspector Martin. “She is not conscious.”
+
+You stand at the window, and watch the cab drive away. Upon the table is
+a pellet of paper, which the prisoner has tossed there. You [unfold] it.
+
+-- unfold
+“And so, my dear Watson, we have ended by turning the dancing men to
+good, when they have so often been the agents of evil. Three-forty is our
+[train -> epilogue].”
+> hisline if himself
+> yours if not himself
+
+++ hisline
+:COME HERE AT ONCE
+
+++ yours
+The men on it are in your own hand. They look quite cheerful.
+
+== epilogue
+Abe Slaney was condemned to death at the winter assizes at Norwich, but
+his penalty was changed to penal servitude, in consideration of the
+certainty that Hilton Cubitt had fired the first shot.
+
+Of Mrs. Hilton Cubitt you have only heard that she recovered entirely,
+and that she still remains a widow, devoting her whole life to the care
+of the poor, and to the administration of her husband's estate.
+
+There are evenings when Holmes takes some slips of paper out of his
+note-book, and looks at them long and earnestly. You do not ask.
 > end
 
 # --- as it might have been
@@ -610,6 +845,141 @@ You turn up the timetable. There is one, if you leave this minute.
 It is dark when you alight at North Walsham. The station-master holds up
 his lantern, and looks at the two of you.
 
-No, sir, he has heard of nothing amiss at Ridling Thorpe Manor. Why,
-should he have?
+No, sir, he has heard of nothing amiss at Ridling Thorpe Manor. But it is
+seven miles, and at this hour there is only the [dogcart].
+
+== dogcart
+Holmes does not open his mouth. Enormous square-towered churches go by
+against the stars, and once there is a breath of the sea.
+
+Then two old gables rise from a grove of trees. Upon the ground floor
+there is still a [light -> porch].
+
+-- porch
+Hilton Cubitt opens the door himself, with a revolver in his hand. He
+stares at you, and lowers it.
+
+“Mr. Holmes! Has anything [happened -> nothing_yet]?”
+
+== nothing_yet
+“Nothing,” says Holmes, “and I have seldom been so glad to say it.”
+
+A woman is standing upon the [staircase], with one hand on the rail.
+
+-- staircase
+She is very pale. She looks at Holmes, and at the slips of paper that he
+is holding, and it is plain that she knows what they are.
+
+“Your husband has asked me no question about you, madam, and I have told
+him nothing. A promise is a promise. But I can read these. And so can my
+[friend].”
+
+== friend
+For a while there is only the clock in the hall.
+
+“Then you know his name,” says she.
+
+“And the farm where he sleeps. What he has been to you we do not know,
+and you need not say it.”
+
+She looks at her [husband].
+
+-- husband
+“I asked you once to be content with my word, Hilton. I find that I am
+not content with it [myself].”
+
+== myself
+She tells it standing, and it does not take long. A father in Chicago,
+and the seven of his gang. A writing that he had invented for them, which
+would pass as a child's scrawl. A man to whom she had been pledged. A bit
+of honest money of her own, and a ticket to London.
+
+“I was never ashamed,” says she. “I was [afraid]. He will kill you.”
+
+-- afraid
+Hilton Cubitt lays his revolver upon the hall table, as if he could not
+remember what it was for. He is not much of a story-teller. He only takes
+both her hands in his own.
+
+Holmes touches your arm, and you go out to look at the [garden -> lawn].
+
+== lawn
+There is the sundial, and there is the black wooden door. Nothing moves.
+
+“He will come back,” says Holmes, “and one night he will bring more than
+a piece of chalk. I should like him to come by daylight, and to the front
+door, and at an hour that I have [chosen].”
+
+-- chosen
+“For one person in the world he would do it. She has given me leave, but
+I have promised that she shall not have to write it.”
+
+He holds out a [pencil].
+
+== pencil
+! boy himself_too AMHERBSLNYTIGCOV
+
+== himself_too
+“Then I shall do it,” says Holmes. He writes four words by the light of
+the moon, and he seems to enjoy it.
+
+“And now for the [boy].”
+
+== boy
+At breakfast time the stable-boy rides off to Elrige's Farm. He is to put
+the note into the hands of the person to whom it is addressed, and to
+answer no questions of any sort.
+
+Inspector Martin has come over from Norwich. He has been told very
+little, and he keeps his hand upon his handcuffs. It strikes [eleven].
+
+-- eleven
+A man comes striding up the path, a tall, handsome, swarthy fellow in
+grey flannel, with a Panama hat and a bristling black beard. He
+flourishes his cane, as if the place belonged to him. He [rings].
+
+== rings
+The door opens, and he steps in, and it is all done before he knows that
+he is attacked. He glares from one to the other of you, with a pair of
+blazing black eyes. Then he bursts into a bitter laugh.
+
+“Well, gentlemen, you have the drop on me this time. But I came here in
+answer to a letter. There is no one on earth outside the Joint who knows
+the [secret -> invent] of the dancing men!”
+
+-- invent
+“What one man can [invent -> pledged] another can discover,” says Holmes.
+
+== pledged
+“I had a right to her,” says the American. “She was pledged to me years
+ago. Who is this Englishman, that he should come between us?”
+
+The Englishman stands in the doorway. His hands are empty, and his wife
+is [beside] him.
+
+-- beside
+She looks at Abe Slaney for some time, as one looks at an old photograph.
+
+“I wrote you my [answer -> crook], Abe,” says she.
+
+== crook
+A cable is waiting for Holmes at the post-office. ‘The most dangerous
+crook in Chicago.’ New York will be very glad to have him.
+
+Three-forty is your train, and you are back in Baker Street for
+[dinner].
+
+-- dinner
+“I should have had it myself, Watson,” says Holmes, over the soup, “in
+two days more.” Neither of you says what else there would have been in
+those two [days -> october].
+
+== october
+In October a brace of pheasants arrives, with the compliments of Mr.
+Hilton Cubitt, of Ridling Thorpe Manor. Below his name somebody has drawn
+a line in pencil.
+
+:COME AGAIN
+
+You do not need your sheet to read it.
 > end
