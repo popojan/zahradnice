@@ -45,7 +45,8 @@ def heap(screen, rows, cols):
 
 
 def run(size, seed, script):
-    p = subprocess.run([HEADLESS, CFG, '--seed', str(seed), '--screen', '%d,%d' % size,
+    p = subprocess.run([HEADLESS, CFG, '--seed', str(seed),
+                        '--param', 'DOWN=%d' % (seed % 2), '--screen', '%d,%d' % size,
                         '--input', '@-', '--dump-screen', '-.txt'],
                        input=script, capture_output=True, text=True, timeout=60)
     return p.stdout
