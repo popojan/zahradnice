@@ -183,6 +183,7 @@ test-games: zahradnice-headless
 	@python3 tests/plosinovka.py 4
 	@python3 tests/galton.py
 	@python3 tests/story.py
+	@python3 tests/mathematics.py ./zahradnice-headless
 
 # A saved picture is the whole state: a run cut in two is the same run.
 test-picture: zahradnice-headless

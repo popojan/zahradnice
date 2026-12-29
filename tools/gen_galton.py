@@ -69,8 +69,8 @@ def rule(lhs, rhs, *heads):
              (0, 0): '@', (0, mid): '@', (0, out): '@'}
     left = min(c for _, c in cells)
     rows = [r for r, _ in cells]
-    body = [' ' + ''.join(cells.get((r, c), ' ') for c in
-                          range(left, max([c for q, c in cells if q == r] + [left]) + 1)).rstrip(' ')
+    body = [(' ' + ''.join(cells.get((r, c), ' ') for c in
+                          range(left, max([c for q, c in cells if q == r] + [left]) + 1))).rstrip(' ')
             for r in range(min(rows), max(rows) + 1)]
     return '\n'.join(list(heads) + body)
 
@@ -108,7 +108,7 @@ def generate(b, tick=None, flow=60, bias=50):
 #timing M {TICK}
 #transient %s
 #control X clear
-#control Q return index.cfg
+#control Q return math/index.cfg
 #control Z pause
 
 ^

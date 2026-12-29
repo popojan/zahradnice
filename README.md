@@ -55,6 +55,11 @@ Access programs through the main menu (`programs/index.cfg`) or run directly:
   * walk those stairs yourself, while the heap grows
 * **mines**
   * minesweeper; the mines are on the screen, in the ink of their cover
+* **mathematics** (`programs/math/`): a local rule, a drawn lot, and a result that no
+  rule mentions
+  * a sandpile that ends up the same in whatever order it topples, water finding
+    its way through vanishing stones, the fifteen puzzle and Loyd's impossible one,
+    a drunkard who makes every maze equally likely, and a Galton board
 * **primes** (`programs/primes/`)
   * six ways to sieve, below
 * **evolution** (`experiments/`)
