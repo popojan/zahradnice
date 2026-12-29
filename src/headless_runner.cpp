@@ -1,4 +1,5 @@
 #include "headless_runner.h"
+#include "picture.h"
 #include "status.h"
 
 #include <cstdio>
@@ -52,7 +53,16 @@ void dump_screen_by_ext(const HeadlessDisplay& d, const std::string& path) {
     else      d.dump_text(actual);
 }
 
-int run_headless_input(const HeadlessOptions& opts) {
+int run_headless_input(const HeadlessOptions& given) {
+    HeadlessOptions opts = given;
+    Picture picture;
+    bool resuming = false;
+    if (!load_picture(opts.from_path, opts.save_path, picture, resuming)) return 1;
+    if (resuming) {
+        opts.rows = picture.rows;
+        opts.cols = picture.cols;
+        if (opts.config_path.empty()) opts.config_path = picture.program;
+    }
     std::string input_str;
     if (!opts.stream && !prepare_input_string(opts.input_arg, input_str)) return 1;
 
@@ -103,6 +113,9 @@ int run_headless_input(const HeadlessOptions& opts) {
                 std::fprintf(trace_fp, "# param %s=%s\n", name.c_str(), value.c_str());
             for (const auto& path : cfg.resolved_includes)
                 std::fprintf(trace_fp, "# include %s\n", path.c_str());
+            if (resuming)
+                std::fprintf(trace_fp, "# from=%s\n", opts.from_path.empty()
+                             ? opts.save_path.c_str() : opts.from_path.c_str());
         }
     }
     FILE* stats_fp = nullptr;
@@ -122,8 +135,8 @@ int run_headless_input(const HeadlessOptions& opts) {
     // not clear, which made every control key untestable.
     std::string came_from;          // the program just left, for the next start()
     bool clear_screen = true;       // the first load clears; a switch composes
-    bool paused = false;
-    int score = 0;
+    bool paused = picture.paused;
+    int score = picture.score;
     size_t ip = 0;                  // event cursor, continuous across programs
     bool exhausted = false;         // no more trigger bytes (string end / stdin EOF)
     // One byte, one event, from the preloaded string or -- with --stream -- from
@@ -167,7 +180,7 @@ int run_headless_input(const HeadlessOptions& opts) {
     };
     bool stopped = false;           // --max-steps reached
 
-    std::string config = initial_config;
+    std::string config = resuming ? picture.program : initial_config;
     std::string prev_config;
     std::wstring active_template;   // `#!` is global and outlives its program
     std::wstring help_text;         // `#help` is re-read on every load
@@ -193,14 +206,17 @@ int run_headless_input(const HeadlessOptions& opts) {
         w.reset(g, opts.rows, opts.cols);
         w.init(clear_screen);
         clear_screen = false;
-        w.start(came_from.empty() ? 0 : entry_key(g, config, came_from));
+        if (resuming) picture.put(w);
+        else w.start(came_from.empty() ? 0 : entry_key(g, config, came_from));
         came_from.clear();
+        resuming = false;
 
         Grammar2D::Rule rule = {};
         rule.lhsa = last_lhsa;
 
         wchar_t trig;
         while (next_trig(trig)) {
+            if (opts.reseed_after && ip == opts.reseed_after + 1) srandom(actual_seed);
             int at_r = -1, at_c = -1;
             if (trig == L'@' && !g.mouse.empty() && !next_place(trig, at_r, at_c)) return 1;
             const bool placed = at_r >= 0;
@@ -290,6 +306,17 @@ int run_headless_input(const HeadlessOptions& opts) {
         w.dump_stats_for_program(prev_config);
     }
     w.log_program_exit(score);
+
+    if (!opts.save_path.empty()) {
+        picture.take(w);
+        picture.score = score;
+        picture.paused = paused;
+        picture.program = prev_config;
+        if (!picture.write(opts.save_path)) {
+            std::cerr << "Cannot write " << opts.save_path << std::endl;
+            return 1;
+        }
+    }
 
     if (!opts.dump_path.empty()) {
         std::wstring line = format_status_line(active_template, help_text, score,

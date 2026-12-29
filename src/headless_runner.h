@@ -15,8 +15,11 @@ struct HeadlessOptions {
     uint64_t until_cap = 10000000;  // applications per --until byte before giving up
     std::string trace_path;    // "" = no trace
     std::string stats_path;    // "" = no stats
+    std::string from_path;     // start from this picture, not from the seeds
+    std::string save_path;     // go on from this picture if it is there, and leave a new one
     std::string dump_path;     // "" = no dump; "-" / "-.ansi" / "-.txt" / file
     int seed = 0;
+    size_t reseed_after = 0;   // seed again after so many events, as a run resumed there would
     int rows = 24;
     int cols = 80;
     uint64_t max_steps = 0;

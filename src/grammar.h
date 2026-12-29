@@ -228,6 +228,12 @@ public:
 
     Derivation();
 
+    // What is seen at a cell, and the way to put it there without a rule
+    // (`under`: what `$` would restore).
+    G shown(int cell) const;
+    void paint(int cell, const G &top, const G &under);
+    void set_event_step(uint64_t n) { event_step = n; }
+
     void reset(const Grammar2D &g, int row, int col);
 
     void init(bool clear);
@@ -337,6 +343,11 @@ private:
 
 
     int getColor(char fore, char back);
+
+    // Colour pair and attributes of each cell. memory[] has them too, but not
+    // for a transient character: there it holds what is underneath.
+    struct Ink { short pair; short attrs; };
+    std::vector<Ink> ink;
 
     Grammar2D g;
     std::unordered_map<wchar_t, std::unordered_set<wchar_t>> anchor_cache;

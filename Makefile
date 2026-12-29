@@ -35,18 +35,24 @@ build/status-debug.o: src/status.cpp src/status.h src/grammar.h | build
 build/status-size.o: src/status.cpp src/status.h src/grammar.h | build
 	$(CXX) $(STD) $(SIZE_FLAGS) -c $< -o $@
 
-build/headless_runner-speed.o: src/headless_runner.cpp src/headless_runner.h src/display_headless.h src/grammar.h src/status.h | build
+build/picture-speed.o: src/picture.cpp src/picture.h src/wide_io.h src/grammar.h src/display.h | build
 	$(CXX) $(STD) -O3 -c $< -o $@
-build/headless_runner-debug.o: src/headless_runner.cpp src/headless_runner.h src/display_headless.h src/grammar.h src/status.h | build
+build/headless_runner-speed.o: src/headless_runner.cpp src/headless_runner.h src/picture.h src/display_headless.h src/grammar.h src/status.h | build
+	$(CXX) $(STD) -O3 -c $< -o $@
+build/picture-debug.o: src/picture.cpp src/picture.h src/wide_io.h src/grammar.h src/display.h | build
 	$(CXX) $(STD) -O2 -g -c $< -o $@
-build/headless_runner-size.o: src/headless_runner.cpp src/headless_runner.h src/display_headless.h src/grammar.h src/status.h | build
+build/headless_runner-debug.o: src/headless_runner.cpp src/headless_runner.h src/picture.h src/display_headless.h src/grammar.h src/status.h | build
+	$(CXX) $(STD) -O2 -g -c $< -o $@
+build/picture-size.o: src/picture.cpp src/picture.h src/wide_io.h src/grammar.h src/display.h | build
+	$(CXX) $(STD) $(SIZE_FLAGS) -c $< -o $@
+build/headless_runner-size.o: src/headless_runner.cpp src/headless_runner.h src/picture.h src/display_headless.h src/grammar.h src/status.h | build
 	$(CXX) $(STD) $(SIZE_FLAGS) -c $< -o $@
 
-build/libgrammar-speed.a: build/grammar-speed.o build/display_headless-speed.o build/status-speed.o build/headless_runner-speed.o
+build/libgrammar-speed.a: build/grammar-speed.o build/picture-speed.o build/display_headless-speed.o build/status-speed.o build/headless_runner-speed.o
 	ar rcs $@ $^
-build/libgrammar-debug.a: build/grammar-debug.o build/display_headless-debug.o build/status-debug.o build/headless_runner-debug.o
+build/libgrammar-debug.a: build/grammar-debug.o build/picture-debug.o build/display_headless-debug.o build/status-debug.o build/headless_runner-debug.o
 	ar rcs $@ $^
-build/libgrammar-size.a: build/grammar-size.o build/display_headless-size.o build/status-size.o build/headless_runner-size.o
+build/libgrammar-size.a: build/grammar-size.o build/picture-size.o build/display_headless-size.o build/status-size.o build/headless_runner-size.o
 	ar rcs $@ $^
 
 # --- libgenlib.a: authoring-time helpers for generators (no engine deps) ---
@@ -118,9 +124,9 @@ clean:
 TESTS := $(shell find tests -name '*.input' 2>/dev/null | sort)
 
 .PHONY: test test-dumps test-idle test-menu test-lint test-params test-trace \
-        test-control test-stream test-matcher test-clocks test-mouse test-games update-tests
+        test-control test-stream test-matcher test-clocks test-mouse test-games test-picture update-tests
 
-test: test-dumps test-idle test-menu test-lint test-params test-trace test-control test-stream test-matcher test-clocks test-mouse test-games
+test: test-dumps test-idle test-menu test-lint test-params test-trace test-control test-stream test-matcher test-clocks test-mouse test-games test-picture
 
 # The incremental matcher against the full scan, step by step.
 test-matcher: zahradnice-headless
@@ -177,6 +183,10 @@ test-games: zahradnice-headless
 	@python3 tests/plosinovka.py 4
 	@python3 tests/galton.py
 	@python3 tests/story.py
+
+# A saved picture is the whole state: a run cut in two is the same run.
+test-picture: zahradnice-headless
+	@python3 tests/picture.py ./zahradnice-headless
 
 # A fast interval clock must not starve a slow one.
 test-clocks: zahradnice

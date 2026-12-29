@@ -751,6 +751,7 @@ void Derivation::start(wchar_t param_key) {
             for (int cc = c_lo; cc <= c_hi; ++cc) {
                 if (display_) display_->put(rr, cc, sym, 0, 0);
                 screen_chars[rr * col + cc] = sym;
+                ink[rr * col + cc] = {0, 0};
             }
         }
     }
@@ -1080,6 +1081,7 @@ bool Derivation::step(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char sr
 void Derivation::restart() {
     active_valid = false;
     if (display_) display_->clear();
+    ink.assign(row * col, {0, 0});
     for (int r = 0; r < row; ++r) {
         for (int c = 0; c < col; ++c) {
             memory[r * col + c] = {L' ', 7, 0, 0, 0};
@@ -1183,6 +1185,8 @@ bool Derivation::apply_impl(int ro, int co, const Grammar2D::Rule &rule,
 
                         if (display_) display_->put(wrapped_r, wrapped_c, d.c, cidx, combined_attrs);
                         screen_chars[wrapped_r * col + wrapped_c] = d.c;
+                        ink[wrapped_r * col + wrapped_c] = {static_cast<short>(cidx),
+                                                            static_cast<short>(combined_attrs)};
 
                         if (!isTransient) {
                             saved = d;
@@ -1210,6 +1214,23 @@ bool Derivation::apply_impl(int ro, int co, const Grammar2D::Rule &rule,
 bool Derivation::dry_run_explain(int ro, int co, const Grammar2D::Rule &rule,
                                  ProbeSink sink, void* ctx) {
     return apply_impl<true>(ro, co, rule, sink, ctx);
+}
+
+Derivation::G Derivation::shown(int cell) const {
+    // Pairs are numbered from 1, eight backgrounds to a foreground; 0 is a
+    // cell no rule has written.
+    const Ink &i = ink[cell];
+    const int pair = i.pair > 0 ? i.pair - 1 : 7 * 8;
+    return {screen_chars[cell], static_cast<char>(pair / 8), static_cast<char>(pair % 8), i.attrs, 0};
+}
+
+void Derivation::paint(int cell, const G &top, const G &under) {
+    const int pair = getColor(top.fore, top.back);
+    screen_chars[cell] = top.c;
+    ink[cell] = {static_cast<short>(pair), static_cast<short>(top.fore_attrs)};
+    memory[cell] = under;
+    active_valid = false;
+    if (display_ && (top.c != L' ' || top.back)) display_->put(cell / col, cell % col, top.c, pair, top.fore_attrs);
 }
 
 int Derivation::getColor(char fore, char back) {

@@ -560,12 +560,25 @@ The wrapper's file name is the return address. If the served program does not cl
 
 ESC is always available as an emergency exit, regardless of declarations.
 
+## Saving
+
+The state of a program is what is on the screen, so a coloured screenshot under one line saying of which program is all it takes to go on:
+
+- `--save FILE` goes on from `FILE` if it is there, and leaves a new one at the end, also when the terminal is closed.
+- `--from FILE` only starts from it. The `.ansi` of F12 will do as well.
+
+The program given on the command line stays the one that `return` quits and `reset` goes to; without any it is the one in the picture. The picture has a size of its own: a larger terminal shows it in the middle, a smaller one refuses it. Parameters given by `--param` are not in it, and neither is the luck of the draw.
+
+What a sprite covers, the `$` of local memory, is struck over as on a typewriter: the covered character, `\b`, the sprite. `cat` shows the picture as it was.
+
+A picture does not know whether its program has changed since. One from an older version is taken for what it says in the new one.
+
 ## Default keys
 
 The engine itself reserves only:
 
 - **ESC** — emergency exit (always).
-- **F12** — capture two screenshots of the current screen (plain text and ANSI-coloured) named `screenshot_<timestamp>.txt` / `.ansi` in the current working directory.
+- **F12** — capture two screenshots of the current screen (plain text and ANSI-coloured) named `screenshot_<timestamp>.txt` / `.ansi` in the current working directory. The coloured one can be [gone on from](#saving).
 
 All other keys, including space, `q`, `x`, `B`, `M`, `T`, must be wired through `#control` (for engine actions) or appear as a rule trigger (for program-defined behaviour). Programs start **unpaused**; SPACE pauses only if a rule wires `#control <c> pause`.
 

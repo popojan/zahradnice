@@ -6,6 +6,7 @@
 #include "display_curses.h"
 #include "display_headless.h"
 #include "headless_runner.h"
+#include "picture.h"
 #include "status.h"
 #include <thread>
 #include <chrono>
@@ -21,6 +22,7 @@
 #include <fstream>
 #include <sstream>
 #include <ctime>
+#include <csignal>
 #include <cstring>
 #include <vector>
 #include <deque>
@@ -42,10 +44,26 @@ static std::wstring render_statusline(int score, int steps, int moves) {
         score, steps, moves, current_help_text);
 }
 
+// The coloured screenshot, and what --save leaves: --from goes on from either.
+static bool save_picture(const std::string& path, const Derivation& w, const std::string& program,
+                         int score, int moves, bool paused) {
+    zg::Picture p;
+    p.take(w);
+    p.program = program;
+    p.score = score;
+    p.moves = moves;
+    p.paused = paused;
+    return p.write(path);
+}
+
+// The terminal is gone, or we are asked to go: leave as by ESC, so that --save
+// is honoured.
+static volatile std::sig_atomic_t hung_up = 0;
+static void on_hang_up(int) { hung_up = 1; }
+
 // Take a screenshot of the current terminal content to a text file.
-// capture_colors: if true, output ANSI escape sequences for colors
 // rect_top/left/rows/cols: clip to a rectangle; if rect_rows<=0 capture full terminal.
-static bool take_screenshot(const std::string& filename, bool capture_colors = false,
+static bool take_screenshot(const std::string& filename,
                              int rect_top = 0, int rect_left = 0,
                              int rect_rows = -1, int rect_cols = -1) {
     int max_row, max_col;
@@ -71,54 +89,11 @@ static bool take_screenshot(const std::string& filename, bool capture_colors = f
                 attr_t attrs;
                 short color_pair;
                 if (getcchar(&ch, wch, &attrs, &color_pair, NULL) == OK) {
-                    if (capture_colors && color_pair > 0) {
-                        // Get the actual foreground and background colors from the pair
-                        short fg, bg;
-                        pair_content(color_pair, &fg, &bg);
-
-                        // Generate ANSI escape sequence for colors
-                        // Basic 8 colors: 30-37 (fg), 40-47 (bg)
-                        // Bright colors: 90-97 (fg), 100-107 (bg)
-                        std::wstring color_seq;
-
-                        // Handle foreground color
-                        if (fg < 8) {
-                            color_seq += L"\033[3" + std::to_wstring(fg) + L"m";
-                        } else if (fg < 16) {
-                            color_seq += L"\033[9" + std::to_wstring(fg - 8) + L"m";
-                        }
-
-                        // Handle background color
-                        if (bg < 8) {
-                            color_seq += L"\033[4" + std::to_wstring(bg) + L"m";
-                        } else if (bg < 16) {
-                            color_seq += L"\033[10" + std::to_wstring(bg - 8) + L"m";
-                        }
-
-                        // Handle attributes (bold, underline, etc.)
-                        if (attrs & A_BOLD) {
-                            color_seq += L"\033[1m";
-                        }
-                        if (attrs & A_UNDERLINE) {
-                            color_seq += L"\033[4m";
-                        }
-                        if (attrs & A_REVERSE) {
-                            color_seq += L"\033[7m";
-                        }
-
-                        line += color_seq;
-                    }
-
                     // Add the character
                     if (wch[0] != 0) {
                         line += wch[0];
                     } else {
                         line += L' ';
-                    }
-
-                    // Reset colors after each character if colors were applied
-                    if (capture_colors && color_pair > 0) {
-                        line += L"\033[0m";
                     }
                 } else {
                     line += L' ';
@@ -127,12 +102,9 @@ static bool take_screenshot(const std::string& filename, bool capture_colors = f
                 line += L' ';
             }
         }
-        // Trim trailing spaces from the line (but preserve color codes)
-        if (!capture_colors) {
-            size_t end = line.find_last_not_of(L' ');
-            if (end != std::wstring::npos) {
-                line = line.substr(0, end + 1);
-            }
+        size_t end = line.find_last_not_of(L' ');
+        if (end != std::wstring::npos) {
+            line = line.substr(0, end + 1);
         }
         file << line << L'\n';
     }
@@ -350,6 +322,8 @@ static int run_replay(const std::string &replay_path, int delay_ms,
     // Parse header: "# zahradnice-trace vN", "# seed=N", "# screen=R,C"
     int rec_seed = 1, rec_rows = 24, rec_cols = 80, trace_version = 0;
     int rec_threads = 1;
+    zg::Picture picture;        // where the run began, if not from its seeds
+    bool resuming = false;
     char line[8192];
     long after_header = 0;
     while (std::fgets(line, sizeof(line), f)) {
@@ -363,6 +337,11 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         else if (std::sscanf(line, "# threads=%d", &v) == 1) rec_threads = v;
         else if (std::sscanf(line, "# screen=%d,%d", &r, &c) == 2) {
             rec_rows = r; rec_cols = c;
+        } else if (std::strncmp(line, "# from=", 7) == 0) {
+            const std::string path(line + 7, std::strcspn(line + 7, "\n"));
+            zg::Picture p;
+            if (!zg::load_picture(path, "", p, resuming)) { std::fclose(f); return 1; }
+            picture = p;
         }
         after_header = std::ftell(f);
     }
@@ -432,9 +411,9 @@ static int run_replay(const std::string &replay_path, int delay_ms,
     Grammar2D *cur_cfg = nullptr;
     std::string cur_path;
     bool first_load = true;
-    uint64_t events_processed = 0;
+    uint64_t events_processed = picture.steps;
     int score_seen = 0;   // score from recording (last seen in trace)
-    int score_live = 0;   // score this replay has accumulated
+    int score_live = picture.score;   // score this replay has accumulated
     uint64_t diverged_at = 0;       // event_step of first divergence (0 = none)
     std::string div_rec_head, div_live_head;
     int div_rec_score = 0, div_live_score = 0;
@@ -457,8 +436,8 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         std::snprintf(fn, sizeof(fn), "replay_step%llu_%s",
                       (unsigned long long)events_processed, ts);
         std::string base(fn);
-        take_screenshot(base + ".txt", false, rep_off_row, rep_off_col, rec_rows, rec_cols);
-        take_screenshot(base + ".ansi", true, rep_off_row, rep_off_col, rec_rows, rec_cols);
+        take_screenshot(base + ".txt", rep_off_row, rep_off_col, rec_rows, rec_cols);
+        save_picture(base + ".ansi", w, cur_path, score_live, 0, paused);
     };
 
     auto take_snapshot_at = [&](uint64_t step) {
@@ -473,10 +452,10 @@ static int run_replay(const std::string &replay_path, int delay_ms,
                 : std::wstring();
             headless_display.set_status(line);
             headless_display.dump_text(base + ".txt");
-            headless_display.dump_ansi(base + ".ansi");
+            save_picture(base + ".ansi", w, cur_path, score_live, 0, paused);
         } else {
-            take_screenshot(base + ".txt", false, rep_off_row, rep_off_col, rec_rows, rec_cols);
-            take_screenshot(base + ".ansi", true, rep_off_row, rep_off_col, rec_rows, rec_cols);
+            take_screenshot(base + ".txt", rep_off_row, rep_off_col, rec_rows, rec_cols);
+            save_picture(base + ".ansi", w, cur_path, score_live, 0, paused);
         }
     };
     auto take_memsnap_at = [&](uint64_t step) {
@@ -577,7 +556,9 @@ static int run_replay(const std::string &replay_path, int delay_ms,
             w.reset(*cur_cfg, rec_rows, rec_cols);
             w.init(first_load);
             first_load = false;
-            w.start();
+            if (resuming) picture.put(w);
+            else w.start();
+            resuming = false;
             render_status("LOAD");
         } else if (std::strncmp(line, "program_unload\t", 15) == 0
                 || std::strncmp(line, "program_reload\t", 15) == 0) {
@@ -597,10 +578,9 @@ static int run_replay(const std::string &replay_path, int delay_ms,
             if (base && *base && !headless) {
                 refresh();  // ensure any pending engine writes are visible
                 std::string b(base);
-                take_screenshot(b + "_replay.txt", false,
+                take_screenshot(b + "_replay.txt",
                                 rep_off_row, rep_off_col, rec_rows, rec_cols);
-                take_screenshot(b + "_replay.ansi", true,
-                                rep_off_row, rep_off_col, rec_rows, rec_cols);
+                save_picture(b + "_replay.ansi", w, cur_path, score_live, 0, paused);
             }
         } else if (std::strncmp(line, "apply\t", 6) == 0 && cur_cfg) {
             // Input replay: feed the recorded trigger to the engine; let normal
@@ -741,6 +721,7 @@ int main(int argc, char *argv[]) {
     std::vector<uint64_t> mem_snapshot_steps;
     std::unordered_set<std::pair<int,int>, hash_pair> watch_cells;
     bool headless = false;
+    std::string from_path, save_path;
     std::string input_arg;
     uint64_t max_steps = 0;
     std::string dump_screen_path;
@@ -771,6 +752,9 @@ int main(int argc, char *argv[]) {
                 "  --replay-snapshot S  Comma-separated trace steps to screenshot during replay\n"
                 "  --mem-snapshot S     Comma-separated steps to dump memory[] to memsnap_step<N>.txt\n"
                 "  --trace-cell R,C[,R,C...]  Watched cells; emit `cellwrite` events into the trace\n"
+                "  --from FILE          Start from a picture (--save, or the .ansi of F12), not from the\n"
+                "                       seeds; without a program, the one in the picture\n"
+                "  --save FILE          Go on from FILE if it is there, and leave a new one at the end\n"
                 "  --screen R,C         Constrain engine to RxC viewport (≤ actual terminal)\n"
                 "  --headless           Skip ncurses init/render (engine still runs)\n"
                 "  --input STR          Headless: drive engine with STR (one trigger char per byte)\n"
@@ -856,6 +840,8 @@ int main(int argc, char *argv[]) {
         else if (a == "--headless") { headless = true; }
         else if (a == "--input") { if (!needs_value(i)) return 1; input_arg = argv[++i]; }
         else if (a == "--max-steps") { if (!needs_value(i)) return 1; max_steps = std::strtoull(argv[++i], nullptr, 10); }
+        else if (a == "--from") { if (!needs_value(i)) return 1; from_path = argv[++i]; }
+        else if (a == "--save") { if (!needs_value(i)) return 1; save_path = argv[++i]; }
         else if (a == "--dump-screen") { if (!needs_value(i)) return 1; dump_screen_path = argv[++i]; }
         else if (a == "--screen") {
             if (!needs_value(i)) return 1;
@@ -894,7 +880,10 @@ int main(int argc, char *argv[]) {
 
     if (headless && !input_arg.empty()) {
         zg::HeadlessOptions opts;
-        opts.config_path = resolve_program_path(config, "");
+        if (seen_positional || (from_path.empty() && save_path.empty()))
+            opts.config_path = resolve_program_path(config, "");
+        opts.from_path   = from_path;
+        opts.save_path   = save_path;
         opts.input_arg   = input_arg;
         opts.trace_path  = trace_path;
         opts.stats_path  = stats_path;
@@ -919,6 +908,14 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
+    zg::Picture picture;
+    bool resuming = false;
+    if (!zg::load_picture(from_path, save_path, picture, resuming)) return 1;
+    if (resuming) {
+        screen_rows = picture.rows;
+        screen_cols = picture.cols;
+        if (!seen_positional) config = picture.program;
+    }
     config = resolve_program_path(config, "");
 
     // `--param` applies to the program named on the command line and to no
@@ -927,6 +924,7 @@ int main(int argc, char *argv[]) {
     // "Parameters"); a process-wide override would silently flatten every one
     // of them to the same thing. To parameterize a child, run the child.
     const std::string initial_config = config;
+    if (resuming) config = picture.program;
 
     // Open instrumentation log files (no-op if flags unset)
     FILE* trace_fp = nullptr;
@@ -945,8 +943,13 @@ int main(int argc, char *argv[]) {
 
     Mix_AllocateChannels(32);
 
-    int score = 0;
-    int moves = 0;
+    struct sigaction leave = {};    // no SA_RESTART: the wait for a key must end
+    leave.sa_handler = on_hang_up;
+    sigaction(SIGHUP, &leave, nullptr);
+    sigaction(SIGTERM, &leave, nullptr);
+
+    int score = picture.score;
+    int moves = picture.moves;
     bool started = false;
 
     int actual_seed = (seed == 0) ? static_cast<int>(time(0)) : seed;
@@ -990,8 +993,8 @@ int main(int argc, char *argv[]) {
     int eff_col = (screen_cols > 0) ? screen_cols : actual_col;
     if (eff_row > actual_row || eff_col > actual_col) {
         endwin();
-        std::cerr << "--screen " << screen_rows << "," << screen_cols
-                  << " exceeds actual terminal "
+        std::cerr << (resuming ? "the picture, " : "--screen ") << screen_rows << "," << screen_cols
+                  << ", exceeds actual terminal "
                   << actual_row << "x" << actual_col << "; resize and retry\n";
         return 1;
     }
@@ -1011,6 +1014,7 @@ int main(int argc, char *argv[]) {
         // analyzers read.
         for (const auto &[name, value] : param_overrides)
             fprintf(trace_fp, "# param %s=%s\n", name.c_str(), value.c_str());
+        if (resuming) fprintf(trace_fp, "# from=%s\n", (from_path.empty() ? save_path : from_path).c_str());
     }
 
     std::string prev_config;  // For program_unload markers
@@ -1022,7 +1026,7 @@ int main(int argc, char *argv[]) {
 
     bool clear = true;  // Clear on first program load
     bool err = 0;
-    bool paused = false;
+    bool paused = picture.paused;
     bool was_running = false;  // Track if we were running when switching programs
 
     std::wstring preserved_rule_lhsa;  // Preserve only display info across switches
@@ -1097,8 +1101,10 @@ int main(int argc, char *argv[]) {
         w.reset(cfg, row, col);
         w.init(clear);
         clear = false;  // Subsequent program switches preserve state
-        w.start(came_from.empty() ? 0 : zg::entry_key(cfg, config, came_from));
+        if (resuming) picture.put(w);
+        else w.start(came_from.empty() ? 0 : zg::entry_key(cfg, config, came_from));
         came_from.clear();
+        resuming = false;
 
         // Restore running state after program switch
         if (was_running) {
@@ -1240,7 +1246,7 @@ int main(int argc, char *argv[]) {
             }
 
             // Emergency exit (ESC) - always works, bypasses all control systems
-            if(wch == 27) { // ESC key
+            if(wch == 27 || hung_up) { // ESC key, or nobody is there any more
                 config = "quit";
                 break;
             }
@@ -1257,10 +1263,9 @@ int main(int argc, char *argv[]) {
                 std::string txt_filename = std::string(timestamp_base) + ".txt";
                 std::string ansi_filename = std::string(timestamp_base) + ".ansi";
 
-                bool txt_success = take_screenshot(txt_filename, false,
+                bool txt_success = take_screenshot(txt_filename,
                                                    off_row, off_col, eff_row, eff_col);
-                bool ansi_success = take_screenshot(ansi_filename, true,
-                                                    off_row, off_col, eff_row, eff_col);
+                bool ansi_success = save_picture(ansi_filename, w, config, score, moves, paused);
 
                 if (txt_success || ansi_success) {
                     // Set feedback message to be displayed in next loop iteration
@@ -1335,7 +1340,13 @@ int main(int argc, char *argv[]) {
     }
 
     mouse.listen({});
+    const bool saved = err || save_path.empty()
+        || save_picture(save_path, w, prev_config, score, moves, paused);
     endwin();
+    if (!saved) {
+        std::cerr << "Cannot write " << save_path << std::endl;
+        err = 1;
+    }
 
     Mix_CloseAudio();
     Mix_Quit();

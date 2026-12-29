@@ -46,6 +46,11 @@ printf 'B%.0s' {1..100} | ./zahradnice --headless --seed 42 programs/snake/index
                           everything else → file, plain text
                         Default in headless mode: `-` (stdout).
                         Suppress with `>/dev/null`.
+--from FILE             Start from a picture instead of the seeds; it brings its
+                        own size, and its program if none is given.
+--save FILE             Go on from FILE if it is there; leave a new one at the end.
+--reseed-after N        Seed again after N events: the run that one resumed
+                        there with the same --seed has to equal (tests/picture.py).
 ```
 
 Composes with `--replay`, `--replay-snapshot`, `--mem-snapshot`,

@@ -132,6 +132,8 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
   - `rules_for(anchor, key)` buckets a family by the character its probe pins, keeping rules that pin a different cell
     (or nothing) in `others`. Both lists are ascending and are merged, so candidates arrive in plain scan order —
     the derivation is byte-identical to the unindexed scan for a given seed. Measured 4–11x fewer dry-runs, 1.03–2.5x wall clock.
+- `src/picture.cpp`: `--save` / `--from`, a derivation as an ANSI picture. The screen, what `$` would restore, and the
+  program's name are the whole state; anything new that a rule can feel has to be in it (`tests/picture.py`).
 - One rule per step, always. Multi-rule steps were removed (slower after incremental matching, and they shifted the
   dynamics); `#threads 1` / `--threads 1` are still accepted, other counts are errors. Tag `nights-1.0` has the old engine.
 - Grid-based 2D transformation system with color support
