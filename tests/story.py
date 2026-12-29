@@ -157,13 +157,17 @@ def main():
         good = why in said
         ok &= good
         print('%s refused: %s' % ('ok  ' if good else 'FAIL', said))
-    study = open(os.path.join(REPO, 'demos', 'story', 'study.story')).read()
+    shipped = [(n, open(os.path.join(REPO, 'demos', 'story', n + '.story')).read()) for n in ('study', 'dancing')]
     with tempfile.TemporaryDirectory() as tmp, ProcessPoolExecutor(max(1, os.cpu_count() * 3 // 4)) as pool:
-        for name, source in ('study', study), ('full pages', FULL):
+        for name, source in (*shipped, ('full pages', FULL)):
             story = gen.Story(source)
             cfg = os.path.join(tmp, name + '.cfg')
             with open(cfg, 'w') as f:
                 f.write(gen.generate(story) + '\n')
+            if name in dict(shipped):
+                same = open(os.path.join(REPO, 'demos', 'story', name + '.cfg')).read() == open(cfg).read()
+                ok &= same
+                print('%s %s.cfg is what its story gives' % ('ok  ' if same else 'FAIL', name))
             # where a > is about to fire nobody stays
             places = [at for at in story.ways if not story.autos(at)]
             bad = [b for b in pool.map(visit, [(source, cfg, at) for at in places], chunksize=4) if b]

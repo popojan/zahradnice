@@ -4,7 +4,8 @@
     == study            a new page
     -- wife             goes on below the text; all of that goes dim
     ++ desk             goes on below; all words above can still be typed
-    Text with a [word], or a [word -> paragraph].
+    Text with a [word], or a [word -> paragraph]. An empty line is an empty row.
+    |a line drawn just as it stands
     > visitor if desk, not wife     goes there by itself, once, when these have
                         (not) been read; in force until the text goes dim
     > end               the story may end here
@@ -46,34 +47,48 @@ Place = collections.namedtuple('Place', 'live used read watch pen opening')
 
 class Paragraph:
     def __init__(self, kind, name, number):
-        self.kind, self.name, self.text, self.links, self.auto = kind, name, '', [], []
+        self.kind, self.name, self.text, self.links, self.auto = kind, name, [], [], []
         self.ending = False
         self.up, self.down, self.wipe = (chr(COURIER + 3 * number + i) for i in range(3))
         self.number = {(0, NUMBER + i): COUNT[number // len(COUNT) ** i % len(COUNT)] for i in range(3)}
 
     def set(self):
         """Break the lines; cells are counted from the row above the text."""
-        spans, plain, at = [], '', 0
-        for m in re.finditer(r'\[([^\]]*?)(?:\s*->\s*(\w+))?\]', self.text):
-            plain += self.text[at:m.start()]
-            spans.append((len(plain), m))
-            plain += m[1]
-            at = m.end()
-        plain += self.text[at:]
-        assert not set('[]@&*$~') & set(plain), '%s: a character with a meaning' % self.name
-        lines = textwrap.wrap(plain, MEASURE, break_long_words=False, break_on_hyphens=False)
-        self.height, where, at = len(lines), {}, 0
-        for r, line in enumerate(lines):
-            at = plain.index(line, at)
-            where.update({at + i: (r + 1, LEFT + i) for i in range(len(line))})
-            at += len(line)
-        self.cells = {p: plain[i] for i, p in where.items()}
-        for at, m in spans:
-            word = m[1]
-            assert word.isalpha() and 1 < len(word) <= len(COUNT) and plain[at - 1:at] in ('', ' '), \
-                '%s: cannot type "%s"' % (self.name, word)
-            self.links.append(Link(word.lower(), [(where[at + i], ch) for i, ch in enumerate(word)],
-                                   m[2] or word.lower()))
+        while self.text and not self.text[-1]:
+            self.text.pop()
+        blocks = []             # prose, an empty row, or a drawn line
+        for line in self.text:
+            if line and line[0] != '|' and blocks and blocks[-1] and blocks[-1][0] != '|':
+                blocks[-1] += ' ' + line
+            else:
+                blocks.append(line)
+        self.height, self.cells = 0, {}
+        for block in blocks:
+            drawn = block[:1] == '|'
+            plain, spans, at = '', [], 0
+            for m in () if drawn else re.finditer(r'\[([^\]]*?)(?:\s*->\s*(\w+))?\]', block):
+                plain += block[at:m.start()]
+                spans.append((len(plain), m))
+                plain += m[1]
+                at = m.end()
+            plain += block[drawn or at:]
+            assert not set('[]@&*$~') & set(plain), '%s: a character with a meaning' % self.name
+            lines = [plain] if drawn else textwrap.wrap(
+                plain, MEASURE, break_long_words=False, break_on_hyphens=False) or ['']
+            assert max(map(len, lines)) <= MEASURE, self.name + ': too wide'
+            where, at = {}, 0
+            for line in lines:
+                self.height += 1
+                at = plain.index(line, at)
+                where.update({at + i: (self.height, LEFT + i) for i in range(len(line))})
+                at += len(line)
+            self.cells.update({p: plain[i] for i, p in where.items()})
+            for at, m in spans:
+                word = m[1]
+                assert word.isalpha() and 1 < len(word) <= len(COUNT) and plain[at - 1:at] in ('', ' '), \
+                    '%s: cannot type "%s"' % (self.name, word)
+                self.links.append(Link(word.lower(), [(where[at + i], ch) for i, ch in enumerate(word)],
+                                       m[2] or word.lower()))
 
 
 class Story:
@@ -91,8 +106,8 @@ class Story:
                 asks = [w.split() for w in (m[2] or '').split(',') if w.strip()]
                 p.auto.append(Auto(m[1], frozenset(w[-1] for w in asks if w[0] != 'not'),
                                    frozenset(w[-1] for w in asks if w[0] == 'not') | {m[1]}))
-            elif line.strip() and not line.startswith('#'):
-                p.text += (' ' if p.text else '') + line.strip()
+            elif p and not line.startswith('#') and (line.strip() or p.text):
+                p.text.append(line.rstrip() if line[:1] == '|' else line.strip())
         self.start = next(iter(self.all.values()))
         assert self.start.kind == '==', 'a story begins with =='
         assert len(self.all) <= 200, 'too many paragraphs'
@@ -219,7 +234,7 @@ def generate(story, wipe=20):
     for p in every:
         for k in p.links:
             (r, start), n = k.cells[0][0], len(k.word)
-            line = tuple(sorted((c, ch) for (y, c), ch in p.cells.items() if y == r and ch != ' '))
+            line = tuple(sorted((c, ch) for (y, c), ch in p.cells.items() if y == r and ch not in ' !%'))
             to = sent.setdefault((start, n, line), k.to)
             assert to == k.to, '%s: "%s" stands in the same line elsewhere, and leads to %s' % (p.name, k.word, to)
     for (start, n, line), to in sent.items():
