@@ -749,9 +749,7 @@ void Derivation::start(wchar_t param_key) {
         int c_lo = (c == -1) ? 0 : c, c_hi = (c == -1) ? col - 1 : c;
         for (int rr = r_lo; rr <= r_hi; ++rr) {
             for (int cc = c_lo; cc <= c_hi; ++cc) {
-                x[{rr, cc}] = sym;
                 if (display_) display_->put(rr, cc, sym, 0, 0);
-                // Update redundant character storage
                 screen_chars[rr * col + cc] = sym;
             }
         }
@@ -833,10 +831,9 @@ const Derivation::RuleIndex& Derivation::rules_for(wchar_t anchor, wchar_t key) 
 template<class F>
 void Derivation::each_applicable(wchar_t key, int r, int c, F f) {
     wchar_t n = screen_chars[r * col + c];
+    if (n == L' ') return;      // a blank is nothing to rewrite
     auto res = g.R.find(n);
     if (res == g.R.end()) return;
-    // A blank is an anchor only once something wrote it (x holds it).
-    if (n == L' ' && !x.count({r, c})) return;
     for (uint32_t ri : *candidates(n, key, r, c)) {
         const auto &rule = res->second[ri];
         if (rule.probe_ch) {
@@ -1014,13 +1011,11 @@ bool Derivation::step(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char sr
     const auto &a = anchors_for(key);
     //all nonterminal positions
     std::vector<std::pair<int, int> > xx;
-    for (auto nit = x.begin(); nit != x.end(); ++nit) {
-        if (a.find(nit->second) != a.end())
-            xx.push_back(nit->first);
-    }
-    // x is unordered; canonical order keeps the seeded RNG stream mapping to
-    // the same candidates across runs.
-    std::sort(xx.begin(), xx.end());
+    for (int r = 1; r < row; ++r)
+        for (int c = 0; c < col; ++c) {
+            const wchar_t ch = screen_chars[r * col + c];
+            if (ch != L' ' && a.find(ch) != a.end()) xx.push_back({r, c});
+        }
 
     if (xx.size() <= 0)
         return false;
@@ -1034,7 +1029,7 @@ bool Derivation::step(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char sr
     auto prob = -1.0;
     //find all applicable rules and their weights
     for (auto nit = xx.begin(); nit != xx.end(); ++nit) {
-        auto &n = x[*nit];
+        const wchar_t n = screen_chars[nit->first * col + nit->second];
         auto res = g.R.find(n);
         if (res != g.R.end()) {
             //random rule
@@ -1084,7 +1079,6 @@ bool Derivation::step(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char sr
 
 void Derivation::restart() {
     active_valid = false;
-    x.clear();
     if (display_) display_->clear();
     for (int r = 0; r < row; ++r) {
         for (int c = 0; c < col; ++c) {
@@ -1206,17 +1200,7 @@ bool Derivation::apply_impl(int ro, int co, const Grammar2D::Rule &rule,
                         }
                     }
                 }
-                // Use d.c (resolved char) not rep so that $ memory-restore puts
-                // the restored char in x — otherwise '$' lingers and the cell
-                // becomes invisible to lhs-based rule scheduling, breaking any
-                // rule whose lhs is the restored char (e.g. ==XTv... after a
-                // ==^T$78- walk in tetris). Pre-existing engine bug, masked
-                // historically by the old non-sticky memory.c semantics.
-                {
-                    auto loc = std::pair{wrapped_r, wrapped_c};
-                    x[loc] = d.c;
-                    if (active_valid) dirty.push_back(wrapped_r * col + wrapped_c);
-                }
+                if (active_valid) dirty.push_back(wrapped_r * col + wrapped_c);
             }
         }
     }

@@ -337,7 +337,7 @@ field with `g`, `^gc*` writes a full row of `g` at the centre row,
 `^g*l` a full column at the left edge. This is the dual of the bare
 `^` clear marker (clear/fill duality) and replaces the common
 "materialize the background with a one-shot spread cascade" idiom —
-needed because rules cannot anchor on empty cells, so a background
+needed because rules cannot anchor on empty cells, erased ones included, so a background
 symbol is the way to make emptiness matchable.
 
 ## Rules

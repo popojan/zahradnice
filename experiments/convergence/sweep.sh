@@ -39,7 +39,7 @@ run_one() {
 }
 
 for WI in $WI_LIST; do
-  sed "s/   1 4\$/   1 $WI/; s/   -1 8\$/   -1 $WR/; s/^#threads 1\$/#threads $THREADS/" \
+  sed "/^\^+/d; s/   1 4\$/   1 $WI/; s/   -1 8\$/   -1 $WR/; s/^#threads 1\$/#threads $THREADS/" \
       contact.cfg > "$JOBD/w$WI.cfg"
 done
 

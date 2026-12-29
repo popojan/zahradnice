@@ -215,8 +215,6 @@ struct RuleStats {
 
 class Derivation {
 public:
-    std::unordered_map<std::pair<int, int>, wchar_t, hash_pair> x;
-
     struct G {
         wchar_t c;
         char fore;
@@ -226,7 +224,7 @@ public:
     };
 
     G *memory;
-    wchar_t *screen_chars;  // Redundant storage of displayed characters for fast context lookup
+    wchar_t *screen_chars;  // What is on the screen; a blank is a space, however it got there
 
     Derivation();
 

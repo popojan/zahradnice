@@ -21,6 +21,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <map>
 #include <vector>
 
 namespace {
@@ -507,15 +508,13 @@ int cmd_why(int argc, char *argv[]) {
             w.screen_chars[r * scr.cols + c] = ch;
         }
     }
-    // Build x map: every cell whose char is some rule's lhs counts.
-    std::unordered_set<wchar_t> all_lhs;
-    for (const auto &kv : g.R) all_lhs.insert(kv.first);
-    for (int r = 1; r < scr.rows; ++r) {
+    // Where a character stands. A blank is never an anchor.
+    std::map<wchar_t, std::vector<std::pair<int, int>>> places;
+    for (int r = 1; r < scr.rows; ++r)
         for (int c = 0; c < scr.cols; ++c) {
             wchar_t ch = w.screen_chars[r * scr.cols + c];
-            if (all_lhs.count(ch)) w.x[{r, c}] = ch;
+            if (ch != L' ') places[ch].push_back({r, c});
         }
-    }
 
     // Iterate rules, classify each.
     struct Excluded {
@@ -536,20 +535,13 @@ int cmd_why(int argc, char *argv[]) {
                 continue;
             }
             // Anchor present?
-            bool any_anchor = false;
-            for (const auto &it : w.x) {
-                if (it.second == lhs) { any_anchor = true; break; }
-            }
-            if (!any_anchor) {
+            if (!places.count(lhs)) {
                 excluded.push_back({&rule, "anchor '"
                                     + display_char(lhs) + "' not on screen"});
                 continue;
             }
             // Probe at every anchor position.
-            for (const auto &it : w.x) {
-                if (it.second != lhs) continue;
-                int R = it.first.first;
-                int C = it.first.second;
+            for (const auto &[R, C] : places[lhs]) {
                 std::vector<CellProbe> probes;
                 bool all_match = w.dry_run_explain(R - rule.ro, C - rule.co,
                                                    rule, why_probe_sink, &probes);
@@ -594,11 +586,8 @@ int cmd_why(int argc, char *argv[]) {
         // full output even for rules that didn't make it into matched/
         // near_miss (i.e. rules off by more than near_miss_cap cells).
         bool any = false;
-        for (const auto &it : w.x) {
-            if (it.second != focus->lhs) continue;
+        for (const auto &[R, C] : places[focus->lhs]) {
             any = true;
-            int R = it.first.first;
-            int C = it.first.second;
             std::vector<CellProbe> probes;
             bool ok = w.dry_run_explain(R - focus->ro, C - focus->co,
                                         *focus, why_probe_sink, &probes);
@@ -729,6 +718,11 @@ int cmd_lint(int argc, char *argv[]) {
         std::vector<Finding> found;
         for (const auto &kv : g.R) {
             for (const auto &r : kv.second) {
+                if (r.lhs == L' ' || r.lhs == L'~')
+                    found.push_back({r.source_line, true, "blank-anchor",
+                        "the rule rewrites a blank, and a blank is nothing to "
+                        "start from, erased or not. Anchor on something that is "
+                        "on the screen.", r.lhsa});
                 bool amp = false, pct = false, bang = false;
                 for (const auto &cell : walk_body(r.rhs)) {
                     if (!cell_in_lhs(r, cell.br, cell.bc)) continue;

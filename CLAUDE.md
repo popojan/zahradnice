@@ -117,9 +117,8 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 - `dict` - Dictionary for sound paths, colors, and timing definitions
 
 **Derivation class (`grammar.h:90-129`):**
-- `x` - Map from (row,col) coordinates to characters representing current screen state (non-terminals only)
 - `memory` - Array for local state storage used by advanced programs
-- `screen_chars` - Flat `wchar_t` array indexed by `r*col + c`, redundantly mirroring the displayed character at every cell. Read in `apply_impl` for every context-match. The architectural reason rule matching is fast: every dry-run match becomes an O(1) array index instead of a curses round-trip or `x` map lookup. The cost that dominates is the *match* phase, not the post-match one: before the rule index below they dry-ran every rule of a family at every anchor on screen — measured at 8018 dry-runs per applied rule for `programs/primes/06-umeo.cfg`.
+- `screen_chars` - Flat `wchar_t` array indexed by `r*col + c`, the displayed character at every cell, and the only list of symbols there is: anchors are found in it (a blank is never one), and `apply_impl` reads it for every context-match. The architectural reason rule matching is fast: every dry-run match becomes an O(1) array index instead of a curses round-trip. The cost that dominates is the *match* phase, not the post-match one: before the rule index below they dry-ran every rule of a family at every anchor on screen — measured at 8018 dry-runs per applied rule for `programs/primes/06-umeo.cfg`.
 - Incremental matching (`step_incremental`, `active_for`): the applicable set per trigger is kept between steps and
   repaired only around written cells; a Fenwick tree over cell weights makes the draw logarithmic. Trace-identical to the
   scan (`tests/matcher.py`). The scan survives only as `zahradnice-headless --scan` and for `--stats`.

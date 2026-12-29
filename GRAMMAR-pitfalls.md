@@ -271,14 +271,14 @@ For each non-terminal that's reliably on screen during the program (here, the fo
 
 **Symptom 1.** A non-terminal moves across a frozen cell (e.g. tetris's `^` rising through an X+letter pile). After the non-terminal passes, the original frozen char reappears via `$` rep — but only if the engine treated the moving char as transient. If it didn't, the frozen cell is permanently overwritten and gravity / restore breaks.
 
-**Symptom 2 (less obvious).** A `$` memory-restore writes the *correct* char to screen and memory, but the cell silently fails to be eligible for any later rule whose lhs is that char. (E.g. `==XTv...` never fires on cells that the `^`-walk previously traversed, even though they display as X.) This was a separate engine bug — `apply_impl` was writing `rep` (`$`) to the `x` map instead of the resolved char `d.c`. Fixed in 2026-05-06; pair with the symmetric memory.c semantics below.
+**Symptom 2 (less obvious).** A `$` memory-restore writes the *correct* char to screen and memory, but the cell silently fails to be eligible for any later rule whose lhs is that char. (E.g. `==XTv...` never fires on cells that the `^`-walk previously traversed, even though they display as X.) This was a separate engine bug — `apply_impl` was writing `rep` (`$`) to a second list of symbols instead of the resolved char `d.c`. That list is gone. Fixed in 2026-05-06; pair with the symmetric memory.c semantics below.
 
 **Engine semantics (post-2026-05-06).**
 
 - Every non-empty body write updates `memory[r,c]` to the full struct `{c, fore, back, fore_attrs, back_attrs}` of the written cell. This is the **default**.
 - Chars listed in `#transient <chars>` are exceptions: writes of those chars only update `memory[r,c].back` (for transparent-overlay support); `memory[r,c].c` and other fields are preserved.
 - `$` rep reads `memory[r,c]` and writes the saved struct verbatim. With sticky memory, `$` always restores the most recent terminal write at that cell.
-- The `x` map (engine's NT scheduler) is kept in sync with `screen_chars` and `memory.c`; rules whose lhs matches the resolved char will see the cell.
+- Rules find their anchors on the screen itself; rules whose lhs matches the resolved char will see the cell.
 
 **When to declare `#transient`.**
 
@@ -295,7 +295,7 @@ For each non-terminal that's reliably on screen during the program (here, the fo
 
 `programs/tetris/index.cfg` declares `#transient ^v`. Frozen cells are stored as X+letter pairs. The `^` rise rule (`==^T$78-`) moves `^` upward through a column of X cells; each step:
 1. Writes `^` at the new position (transient → memory unchanged).
-2. Writes `$` rep at the old position → engine reads memory, restores X with the original colour. Both `screen_chars` and `x` map agree the cell is X.
+2. Writes `$` rep at the old position → engine reads memory, restores X with the original colour. The cell is X again.
 
 If `^` were *not* transient, step 1 would overwrite the X in memory; step 2's `$` restore would then read whatever was last terminally written (often a piece glyph or empty), and the column would corrupt.
 
@@ -486,8 +486,8 @@ ways to get this wrong:
 
 **Avoid.** Anchor on the seeded scenery (a margin, a wall, a row header, the
 origin column) — something the rules never overwrite. Where the field itself can
-empty out, note that a cell erased with `~` is still in the `x` map as a space,
-so `=q q~` with a bare `@@@` body covers the absorbing state.
+empty out, seed a mark in a corner for the key: a blank is never an anchor, and an
+erased cell is as blank as one never written (`zahradnice-check lint` reports it).
 
 Check it rather than reasoning about it — dump the screen at many step counts and
 intersect the character sets; what survives every sample is what is safe to
