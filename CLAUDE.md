@@ -17,7 +17,7 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 **Running programs:**
 - `./zahradnice` - Starts with default menu program
 - `./zahradnice programs/snake.cfg` - Run specific program
-- `./zahradnice programs/life.cfg 42` - Run with specific seed for deterministic behavior
+- `./zahradnice programs/life.cfg --seed 42` - Run with specific seed for deterministic behavior
 
 **Dependencies:** C++14, ncurses, SDL2_mixer, zlib
 
