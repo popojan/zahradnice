@@ -880,6 +880,9 @@ Derivation::Active& Derivation::active_for(wchar_t key) {
             if (++stamp_now == 0) { std::fill(stamp.begin(), stamp.end(), 0); stamp_now = 1; }
             auto touch = [&](int r, int c) {
                 int cell = r * col + c;
+                // Most cells hold nothing this trigger rewrites.
+                const auto ch = static_cast<uint32_t>(screen_chars[cell]);
+                if (!a.count[cell] && ch < a.anchor.size() && !a.anchor[ch]) return;
                 if (stamp[cell] == stamp_now) return;
                 stamp[cell] = stamp_now;
                 active_refresh(ka.first, a, cell);
@@ -915,6 +918,9 @@ Derivation::Active& Derivation::active_for(wchar_t key) {
             }, &ctx);
         }
     a.offsets.assign(offs.begin(), offs.end());
+    a.anchor.assign(0x10000, 0);
+    for (wchar_t s : anchors_for(key))
+        if (static_cast<uint32_t>(s) < a.anchor.size()) a.anchor[s] = 1;
     a.weight.assign(row * col, 0.0);
     a.count.assign(row * col, 0);
     a.tree.assign(row * col + 1, 0.0);

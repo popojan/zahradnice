@@ -346,6 +346,7 @@ private:
         std::vector<std::pair<int, int>> offsets;  // LHS cells of the trigger's rules
         std::vector<double> weight;                // per cell, applicable rules summed
         std::vector<uint32_t> count;               // per cell, applicable rules
+        std::vector<char> anchor;                  // per character, does the trigger rewrite it
         std::vector<double> tree;                  // Fenwick sums over weight
         size_t live = 0;                           // cells with count > 0
         uint32_t updates = 0;                      // since the tree was last rebuilt
