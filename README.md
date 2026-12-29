@@ -48,6 +48,11 @@ Access programs through the main menu (`programs/index.cfg`) or run directly:
   * two-player maze game
 * **hex** (`programs/hex/`)
   * hex-grid world to walk around
+* **cubes**
+  * a heap of cubes in orthographic view, built and dug with the mouse; the
+    screen wraps, so its stairs lead up to where they started
+* **mines**
+  * minesweeper; the mines are on the screen, in the ink of their cover
 * **primes** (`programs/primes/`)
   * six ways to sieve, below
 * **evolution** (`experiments/`)
@@ -65,7 +70,8 @@ of published constructions rather than inventions of this repository:
 * `01-eratosthenes` — a comb per divisor; magnitude is the screen column
 * `02-bands` — a divisor is a band of rows, so a wider terminal sieves further
 * `03-counters` — positional counters, one row per divisor, base as a parameter
-* `04-packed` — packed static counters; one record costs one rule application
+* `04-packed` — packed static counters; one record costs one rule
+  application. Five digits as shipped; the generator takes any width and base
 * `05-fischer` — P. C. Fischer, "Generation of Primes by a One-Dimensional
   Real-Time Iterative Array", JACM 12(3) (1965) 388–394. The verdict for *n*
   stands in column 3*n*.

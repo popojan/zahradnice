@@ -1,6 +1,4 @@
- Steps: 2 Moves: 0 Score: 0 | Menu  w/s choose  e run  q quit         ==QT~    c
-
-
+ Steps: 2 Moves: 0 Score: 0 | Menu  w/s choose  e run  q quit         ==QTd    c
 
 
 
@@ -19,6 +17,8 @@
                              | | Primes
                              | | Ants
                              | | Chase
+                             | | Cubes
+                             | | Mines
                              | |
                              | | Exit
 

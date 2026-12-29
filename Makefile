@@ -118,9 +118,9 @@ clean:
 TESTS := $(shell find tests -name '*.input' 2>/dev/null | sort)
 
 .PHONY: test test-dumps test-idle test-menu test-lint test-params test-trace \
-        test-control test-stream test-matcher test-clocks test-mouse update-tests
+        test-control test-stream test-matcher test-clocks test-mouse test-games update-tests
 
-test: test-dumps test-idle test-menu test-lint test-params test-trace test-control test-stream test-matcher test-clocks test-mouse
+test: test-dumps test-idle test-menu test-lint test-params test-trace test-control test-stream test-matcher test-clocks test-mouse test-games
 
 # The incremental matcher against the full scan, step by step.
 test-matcher: zahradnice-headless
@@ -169,6 +169,11 @@ test-menu: zahradnice
 # Mouse events are placed triggers; drawing happens in frames.
 test-mouse: zahradnice-headless zahradnice
 	@python3 tests/mouse.py ./zahradnice-headless ./zahradnice
+
+# Mines against a referee that can count; Cubes must stay a heap of cubes.
+test-games: zahradnice-headless
+	@python3 tests/mines.py ./zahradnice-headless
+	@python3 tests/cubes.py ./zahradnice-headless
 
 # A fast interval clock must not starve a slow one.
 test-clocks: zahradnice
