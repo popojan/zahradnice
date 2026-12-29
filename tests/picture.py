@@ -99,6 +99,13 @@ def main():
         for prog, bad in pool.map(lambda c: case(tmp, *c), [(*c, s) for c in CASES for s in (1, 2)]):
             ok &= not bad
             print('%s picture/%s%s' % ('FAIL' if bad else 'PASS', prog, ': ' + bad if bad else ''))
+        # the picture before stays
+        two = os.path.join(tmp, 'two')
+        one = run('programs/ants.cfg', 'T' * 50, two)[1]
+        run(None, 'T' * 50, two)
+        good = open(two + '.pic~').read() == one != open(two + '.pic').read()
+        ok &= good
+        print('%s picture/the one before is kept' % ('PASS' if good else 'FAIL'))
         # not a picture: said so, and left alone
         junk = os.path.join(tmp, 'junk')
         with open(junk, 'w') as f:

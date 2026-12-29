@@ -95,6 +95,7 @@ bool Picture::write(const std::string& path) const {
         f.flush();
         if (!f) return false;
     }
+    std::rename(path.c_str(), (path + "~").c_str());        // there may be none
     return std::rename(part.c_str(), path.c_str()) == 0;
 }
 

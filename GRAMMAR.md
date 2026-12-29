@@ -564,7 +564,7 @@ ESC is always available as an emergency exit, regardless of declarations.
 
 The state of a program is what is on the screen, so a coloured screenshot under one line saying of which program is all it takes to go on:
 
-- `--save FILE` goes on from `FILE` if it is there, and leaves a new one at the end, also when the terminal is closed.
+- `--save FILE` goes on from `FILE` if it is there, and leaves a new one at the end, also when the terminal is closed. The one before stays as `FILE~`.
 - `--from FILE` only starts from it. The `.ansi` of F12 will do as well.
 
 The program given on the command line stays the one that `return` quits and `reset` goes to; without any it is the one in the picture. The picture has a size of its own: a larger terminal shows it in the middle, a smaller one refuses it. Parameters given by `--param` are not in it, and neither is the luck of the draw.

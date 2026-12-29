@@ -20,7 +20,7 @@ namespace zg {
 
         // False if there is no such file or it is no such picture.
         bool read(const std::string& path);
-        // By way of a temporary file: an old picture is lost only to a whole new one.
+        // By way of a temporary file; the picture that was there stays as `path~`.
         bool write(const std::string& path) const;
         void take(const Derivation& w);
         void put(Derivation& w) const;
