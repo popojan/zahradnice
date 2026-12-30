@@ -35,7 +35,8 @@ MENUS = {                               # file: title, what `q` does, (label, pa
         ('Basic transform', '01-basic-transform.cfg'), ('Comments and help', '02-comments-help.cfg'),
         ('Colours', '03-colours.cfg'), ('Context', '04-context.cfg'), ('Weights', '05-weights.cfg'),
         ('Timers', '06-timers.cfg'), ('Memory', '07-memory.cfg'), ('Walking', '08-walking.cfg'),
-        ('Mouse', '09-mouse.cfg'), ('Programs', '10-programs.cfg')]),
+        ('Mouse', '09-mouse.cfg'), ('Programs', '10-programs.cfg'),
+        ('Ring', 'circle')]),
 }
 # programs that end up elsewhere than they began: (menu, label, path)
 ALSO = [('math/index.cfg', 'Percolation', 'percolated.cfg'),

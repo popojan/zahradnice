@@ -50,7 +50,7 @@ worlds, mathematics, a story) or run directly:
 * **snow** (`programs/places/snow.cfg`)
   * a house, a wood and a chimney, and it is snowing
 * **demos** (`demos/`)
-  * the smallest programs there are, to be read
+  * the smallest programs there are, to be read; the last one knows what you draw a ring around
 * **hex** (`programs/places/hex/`)
   * hex-grid world to walk around
 * **cubes**
