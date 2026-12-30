@@ -26,7 +26,9 @@ ROW = [2 * d + 1 for d in range(10)]    # of the bars, below the judge
 FONT = ('### ..# ### ### #.# ### ### ### ### ###', '#.# ..# ..# ..# #.# #.. #.. ..# #.# #.#',
         '#.# ..# ### ### ### ### ### ..# ### ###', '#.# ..# #.. ..# ..# ..# #.# ..# #.# ..#',
         '### ..# ### ### ..# ### ### ..# ### ###')
-PIXEL = 3, 6                            # rows, columns
+PIXEL = 1, 2                            # rows, columns: as large as a cell of ink
+FENCE = -10                             # right of it, counted round the edge, the answer
+SHOWN = 2, FENCE + 2                    # its top left corner
 
 COMMON = '''\
 #! {help}
@@ -85,16 +87,16 @@ def ink(act):
             rule({}, {(0, 1): '~'}, head(INK, 'r', OFF, act=act))]
 
 
-def panel(at, digit=None):
-    """All of the bars, from a cell of the panel: blank, or a large digit."""
-    cells = {(r, c): '~' for r in range(1, 2 * 10 + 1) for c in range(GATE + 1)}
-    if digit is not None:
-        for r, line in enumerate(FONT):
-            for c, ch in enumerate(line.split()[digit]):
-                if ch == '#':
-                    cells.update({(3 + r * PIXEL[0] + i, 1 + c * PIXEL[1] + j): '█'
-                                  for i in range(PIXEL[0]) for j in range(PIXEL[1])})
-    return {(r - at[0], c - at[1]): ch for (r, c), ch in cells.items()}
+def answer(at, digit=None):
+    """The place of the answer, from a cell at `at`: a digit, or blank."""
+    return {(SHOWN[0] + y * PIXEL[0] + i - at[0], SHOWN[1] + x * PIXEL[1] + j - at[1]):
+            '█' if digit is not None and FONT[y].split()[digit][x] == '#' else '~'
+            for y in range(5) for x in range(3) for i in range(PIXEL[0]) for j in range(PIXEL[1])}
+
+
+def bars(at):
+    """All of the bars, blank."""
+    return {(r - at[0], c - at[1]): '~' for r in ROW for c in range(GATE + 1)}
 
 
 def start():
@@ -102,9 +104,11 @@ def start():
                  '#program N reader-votes.cfg\n#control X clear\n\n^\n^%s*r\n^Sul\n' % EDGE)
     out += ['\n# --- lay it out: labels, the judge, the shaft, the canvas ---']
     cells = {(r, NAMES): DIGITS[d] for d, r in enumerate(ROW)}
-    cells.update({(0, NAMES): NONE, (0, WELL): SHAFT, (0, WIDE): OFF})
+    cells.update({(0, NAMES): NONE, (0, WELL): SHAFT, (0, WIDE): OFF, (0, FENCE): EDGE})
     out += [rule({}, cells, head('S', 'T', '~')),
             rule({(1, 0): '~'}, {(1, 0): SHAFT}, head(SHAFT, 'T', ' ', '00')),
+            # the fence first, or the canvas gets round it
+            rule({(1, 0): '~'}, {(1, 0): EDGE}, head(EDGE, 'T', ' ', weight=10**9)),
             rule({(0, 2): '~', (0, 3): '~'}, {(0, 2): OFF}, head(OFF, 'T', ' ')),
             rule({(1, 0): '~', (1, 1): '~'}, {(1, 0): OFF}, head(OFF, 'T', ' '))]
     return out + ink('N')
@@ -134,7 +138,7 @@ def votes(rows):
         # the third: a runner sets out along the bar of the digit
         out.append(rule({(0, -1): TWICE[d]}, {(0, -1): NONE, (ROW[d], GATE - WELL): RUN},
                         fly(DIGITS[d], '$', '38')))
-    out.append(rule({}, panel((0, NAMES)), fly(DONE, NONE, '70')))
+    out.append(rule({}, {**bars((0, NAMES)), **answer((0, NAMES))}, fly(DONE, NONE, '70')))
 
     out += ['\n# --- the bars; a full one is the end, and says what it is ---',
             rule({(0, -1): BAR}, {(0, -1): RUN}, fly(RUN, '$', '38')),
@@ -142,10 +146,8 @@ def votes(rows):
             rule({(0, -1): '~'}, {}, head(BAR, 'L', '~')),
             rule({(0, -1): EDGE}, {}, head(BAR, 'L', '~'))]
     for d in range(10):
-        big = panel((ROW[d], 0), d)
-        big[-ROW[d], NAMES] = DONE
-        own = big.pop((0, 0))
-        out.append(rule({(0, -1): EDGE, (0, NAMES): DIGITS[d]}, big, fly(RUN, own, '30', act='R')))
+        out.append(rule({(0, -1): EDGE, (0, NAMES): DIGITS[d]},
+                        {**answer((ROW[d], 0), d), (-ROW[d], NAMES): DONE}, fly(RUN, '$', '40', act='R')))
 
     out += ['\n# --- what a cell of ink may see, and what it votes for then. Nobody looks at the',
             '# lane: then all of this would be matched again whenever a vote flies by ---']
@@ -159,7 +161,8 @@ def votes(rows):
 def read():
     out = common('Reader  draw on, or  x again  q back', READ, 0,
                  '#program X reader.cfg\n#program N reader-votes.cfg\n')
-    return out + ink('N') + ['\n# --- votes that come late, told from the labels by where they are ---'] + \
+    return out + ink('N') + ['\n# --- votes that come late, told from the labels by where they are ---',
+                          '==%sT$38\n@@@' % RUN] + \
         [rule({(0, -1): c}, {}, *[head(d, 'T', '$', '78') for d in DIGITS]) for c in OFF + INK] + \
            [rule({(1, 0): SHAFT}, {}, *[head(d, 'T', '$', '78') for d in DIGITS]),
             rule({(-1, 0): SHAFT}, {}, *[head(d, 'T', '$', '78') for d in DIGITS])]

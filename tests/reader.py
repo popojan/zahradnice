@@ -43,10 +43,12 @@ def answer(job):
     if lines[1][gen.NAMES] != gen.DONE:
         return None
     high, wide = gen.PIXEL
-    seen = [''.join('#' if lines[4 + r * high][1 + c * wide] == '█' else '.' for c in range(3)) for r in range(5)]
+    seen = [''.join('#' if lines[1 + gen.SHOWN[0] + r * high][80 + gen.SHOWN[1] + c * wide] == '█' else '.' for c in range(3)) for r in range(5)]
     fits = [d for d in range(10) if [l.split()[d] for l in gen.FONT] == seen]
-    quiet = not any(ch in gen.DIGITS for l in lines[1:] for ch in l[gen.WELL:])
-    return fits[0] if fits and quiet else 'garbled'
+    quiet = not any(ch in gen.DIGITS for l in lines[1:] for ch in l[gen.WELL:80 + gen.FENCE])
+    # and the bars are there still, the longest one being that of the answer
+    full = [d for d in range(10) if lines[1 + gen.ROW[d]][:gen.GATE] == gen.BAR * gen.GATE]
+    return fits[0] if fits and quiet and full == fits else 'garbled'
 
 
 def main():
