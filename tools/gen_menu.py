@@ -28,7 +28,8 @@ MENUS = {                               # file: title, what `q` does, (label, pa
         ('Primes', 'primes'), ('Sandpile', 'sandpile.cfg'), ('Sandpile in digits', 'sandpile-digits.cfg'),
         ('Percolation', 'percolation.cfg'),
         ('Fifteen', 'fifteen.cfg'), ('Fifteen by Loyd', 'loyd.cfg'),
-        ("Drunkard's maze", 'drunkard.cfg'), ('Galton board', 'galton.cfg')]),
+        ("Drunkard's maze", 'drunkard.cfg'), ('Galton board', 'galton.cfg'),
+        ('Reader', 'reader.cfg')]),
     '../demos/index.cfg': ('DEMOS', '../programs/index.cfg', [
         ('Hello World', 'hello.cfg'), ('Ni hao', 'nihao.cfg'),
         ('Basic transform', '01-basic-transform.cfg'), ('Comments and help', '02-comments-help.cfg'),
