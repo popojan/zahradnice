@@ -31,10 +31,15 @@ MENUS = {                               # file: title, what `q` does, (label, pa
         ("Drunkard's maze", 'drunkard.cfg'), ('Galton board', 'galton.cfg')]),
     '../demos/index.cfg': ('DEMOS', '../programs/index.cfg', [
         ('Hello World', 'hello.cfg'), ('Ni hao', 'nihao.cfg'),
-        ('Basic transform', '01-basic-transform.cfg'), ('Comments and help', '02-comments-help.cfg')]),
+        ('Basic transform', '01-basic-transform.cfg'), ('Comments and help', '02-comments-help.cfg'),
+        ('Colours', '03-colours.cfg'), ('Context', '04-context.cfg'), ('Weights', '05-weights.cfg'),
+        ('Timers', '06-timers.cfg'), ('Memory', '07-memory.cfg'), ('Walking', '08-walking.cfg'),
+        ('Mouse', '09-mouse.cfg'), ('Programs', '10-programs.cfg')]),
 }
 # programs that end up elsewhere than they began: (menu, label, path)
-ALSO = [('math/index.cfg', 'Percolation', 'percolated.cfg')]
+ALSO = [('math/index.cfg', 'Percolation', 'percolated.cfg'),
+        ('../demos/index.cfg', 'Programs', '10-day.cfg'), ('../demos/index.cfg', 'Programs', '10-night.cfg')]
+KEYS = '123456789ghijkl'
 
 HEAD = '''\
 #! Steps: {steps} Moves: {moves} Score: {score} | {help}
@@ -85,8 +90,8 @@ def menu(name):
     title, up, entries = MENUS[name]
     out = [HEAD % (title.capitalize(), 'back' if up else 'quit')]
     out += [] if up else ['#timing B 500']
-    keys = {label: [str(i)] for i, (label, _) in enumerate(entries, 1)}
-    out += ['#program %d %s' % (i, path) for i, (_, path) in enumerate(entries, 1)]
+    keys = {label: [k] for k, (label, _) in zip(KEYS, entries)}
+    out += ['#program %s %s' % (k, path) for k, (_, path) in zip(KEYS, entries)]
     for i, (_, label, path) in enumerate(a for a in ALSO if a[0] == name):
         key = 'abcd'[i]
         keys[label].append(key)
@@ -117,7 +122,7 @@ def menu(name):
         out.append(row)
     out += ['  | |~', '  | |~' + ('Back' if up else 'Exit'), MOVE]
     # two blanks: a label may be how another one begins
-    out += ['=%dxe~\n@| %s~~@@' % (i, label.replace(' ', '~')) for i, (label, _) in enumerate(entries, 1)]
+    out += ['=%sxe~\n@| %s~~@@' % (k, label.replace(' ', '~')) for k, (label, _) in zip(KEYS, entries)]
     out += ['=Qxe~\n@| %s@@' % ('Back' if up else 'Exit'), '', '=Qxq\n@@@']
     out += [] if up else [DOTS]
     return '\n'.join(out) + '\n'
