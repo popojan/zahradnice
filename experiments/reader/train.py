@@ -52,14 +52,31 @@ def thin(b):
             return b[1:-1, 1:-1]
 
 
+def by_hand(y, x, digit, r):
+    """MNIST is American: a seven gets its bar, and a one its flag."""
+    top, h = y.min(), np.ptp(y)
+    if digit == 7:
+        at = top + r.uniform(.42, .62) * h
+        mid = x[np.abs(y - at) < 2]
+        if len(mid):
+            t = np.linspace(-1, 1, 60) * r.uniform(.17, .32) * h
+            return np.append(y, at - r.uniform(-.1, .25) * t), np.append(x, mid.mean() + t)
+    if digit == 1:
+        t, a = np.linspace(0, 1, 60) * r.uniform(.22, .5) * h, r.uniform(.5, 1.2)
+        return np.append(y, top + t * np.cos(a)), np.append(x, x[y == top].mean() - t * np.sin(a))
+    return y, x
+
+
 def draw(job):
     """A digit as a line one cell wide, 9 to 14 cells high, a bit askew."""
-    picture, seed = job
+    picture, seed, digit, ours = job
     r = np.random.default_rng(seed)
     big = ndimage.zoom(picture.astype(float), 3, order=1) > 110
     y, x = np.nonzero(thin(big))
     if len(y) < 5:
         y, x = np.nonzero(big)
+    if r.random() < ours:
+        y, x = by_hand(y, x, digit, r)
     s = r.uniform(9, 14) / max(np.ptp(y) + 1, .6 * (np.ptp(x) + 1), 1)
     sx, shear, tilt = s * r.uniform(.8, 1.25), r.uniform(-.2, .2), r.uniform(-.12, .12)
     y, x = y - y.mean(), x - x.mean()
@@ -149,7 +166,7 @@ def main():
     data = {}
     for name, n, times in (('train', 20000 if keep > 500 else 5000, 3), ('t10k', 5000, 1)):
         x, y = load(where, name)
-        jobs = [(x[i], i + 10**6 * t + (7 if times > 1 else 9)) for t in range(times) for i in range(n)]
+        jobs = [(x[i], i + 10**6 * t + (7 if times > 1 else 9), y[i], .5) for t in range(times) for i in range(n)]
         with Pool(max(1, os.cpu_count() * 3 // 4)) as pool:
             data[name] = np.array(pool.map(draw, jobs, chunksize=200)), np.tile(y[:n], times)
     (x, y), (xt, yt) = data['train'], data['t10k']
@@ -160,8 +177,9 @@ def main():
     f = f[best]
     w = learn(c[:, best], y, 16, w[best])
     q = np.rint(w / w.max() * 99).astype(int)
-    print('%d rows, right on %.3f of the test digits'
-          % (q.any(1).sum(), ((count(xt, f).astype(int) @ q).argmax(1) == yt).mean()))
+    right = (count(xt, f).astype(int) @ q).argmax(1) == yt
+    print('%d rows, right on %.3f of the test digits;' % (q.any(1).sum(), right.mean()),
+          ' '.join('%d: %.2f' % (d, right[yt == d].mean()) for d in range(10)))
     rows = [[r.tolist(), {str(d): int(n) for d, n in enumerate(t) if n}] for r, t in zip(f, q) if t.any()]
     save(rows, xt, yt)
 

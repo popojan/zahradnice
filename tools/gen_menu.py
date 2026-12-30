@@ -39,6 +39,7 @@ MENUS = {                               # file: title, what `q` does, (label, pa
 }
 # programs that end up elsewhere than they began: (menu, label, path)
 ALSO = [('math/index.cfg', 'Percolation', 'percolated.cfg'),
+        ('math/index.cfg', 'Reader', 'reader-votes.cfg'), ('math/index.cfg', 'Reader', 'reader-read.cfg'),
         ('../demos/index.cfg', 'Programs', '10-day.cfg'), ('../demos/index.cfg', 'Programs', '10-night.cfg')]
 KEYS = '123456789ghijkl'
 
