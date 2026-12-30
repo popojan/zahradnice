@@ -60,7 +60,7 @@ worlds, mathematics, a story) or run directly:
   rule mentions
   * a sandpile that ends up the same in whatever order it topples, water finding
     its way through vanishing stones, the fifteen puzzle and Loyd's impossible one,
-    a drunkard who makes every maze equally likely, and a Galton board
+    a drunkard whose walks, less their detours, make every maze equally likely, and a Galton board
 * **primes** (`programs/math/primes/`)
   * six ways to sieve, below
 * **evolution** (`experiments/`)

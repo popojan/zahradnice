@@ -41,8 +41,11 @@ def applied(path):
     return [(f[4], int(f[7]), int(f[8]), f[10]) for f in rows]
 
 
+LEVELS = '0123ABCD⓪①②③'
+
+
 def sandpile(job):
-    size, seed, steps, grains, clicks = job
+    name, size, seed, steps, grains, clicks = job
     rows, cols = size[0] - 1, size[1] // 2
     rng = random.Random(seed)
     script = 'T' * steps
@@ -51,14 +54,14 @@ def sandpile(job):
             size[0] // 2 + rng.randrange(-4, 5), 2 * (cols // 2 + rng.randrange(-4, 5)))
             + 'T' * 50 for _ in range(clicks)) + script
     with tempfile.NamedTemporaryFile() as t:
-        play('sandpile', seed, size, script, '--trace', t.name)
+        play(name, seed, size, script, '--trace', t.name)
         log = applied(t.name)
     drops = [i for i, x in enumerate(log) if x[3].endswith('   1 1')]
     # a grain falls when all is quiet: look just before the last one
     last = max(i for i in drops if log[i][0] == 'T')
-    lines, score = play('sandpile', seed, size, script, '--max-steps', str(last))
+    lines, score = play(name, seed, size, script, '--max-steps', str(last))
     got = {(r, c): lines[r + 1][2 * c:2 * c + 2] for r in range(1, rows) for c in range(1, cols)}
-    assert all(v[1] == '·' and v[0] in '0123ABCD' for v in got.values()), 'not quiet'
+    assert all(v[1] in '·⠀' and v[0] in LEVELS for v in got.values()), 'not quiet'
     pile = collections.Counter((log[i][1] - 1, log[i][2] // 2) for i in drops if i < last)
     assert sum(pile.values()) == score > grains, 'only %d grains' % score
     todo = list(pile)
@@ -70,7 +73,7 @@ def sandpile(job):
             for d in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                 pile[k[0] + d[0], k[1] + d[1]] += n
                 todo.append((k[0] + d[0], k[1] + d[1]))
-    bad = [k for k, v in got.items() if '01230123'['0123ABCD'.index(v[0])] != str(pile[k])]
+    bad = [k for k, v in got.items() if LEVELS.index(v[0]) % 4 != pile[k]]
     assert not bad, '%d cells differ' % len(bad)
     return score
 
@@ -200,7 +203,10 @@ def path(doors, a, b):
 
 def drunkard(job):
     size, seed, steps = job
-    R, C, doors = rooms(play('drunkard', seed, size, 'T' * steps)[0], size)
+    lines, _ = play('drunkard', seed, size, 'T' * steps)
+    R, C, doors = rooms(lines, size)
+    text = ''.join(lines[1:])
+    assert 'A' in text and 'B' in text and not set(text) & set('☻•○◦s░↑→↓←'), 'not over'
     assert len(doors) == R * C - 1, 'not a tree: %d doors' % len(doors)
     return doors
 
@@ -221,7 +227,8 @@ def main():
     with ThreadPoolExecutor(max(1, os.cpu_count() * 3 // 4)) as pool:
         small = (9, 16)         # 3 x 3 rooms: 192 mazes
         plan = [
-            ('sandpile', sandpile, [(s, i, t, n, k) for i in range(1, 13) for s, t, n, k in
+            ('sandpile', sandpile, [(p, s, i, t, n, k) for i in range(1, 7)
+                                    for p in ('sandpile', 'sandpile-digits') for s, t, n, k in
                                     (((24, 80), 150000, 500, 0), ((24, 80), 60000, 500, 400),
                                      ((13, 41), 150000, 500, 0))]),
             ('percolation', percolation, range(1, 41)),

@@ -23,7 +23,8 @@ MENUS = {                               # file: title, what `q` does, (label, pa
         ('Game of Life', 'life-setup.cfg'), ('Ants', 'ants.cfg'), ('Chase', 'chase.cfg'),
         ('Evolution', '../../experiments')]),
     'math/index.cfg': ('MATHEMATICS', '../index.cfg', [
-        ('Primes', 'primes'), ('Sandpile', 'sandpile.cfg'), ('Percolation', 'percolation.cfg'),
+        ('Primes', 'primes'), ('Sandpile', 'sandpile.cfg'), ('Sandpile in digits', 'sandpile-digits.cfg'),
+        ('Percolation', 'percolation.cfg'),
         ('Fifteen', 'fifteen.cfg'), ('Fifteen by Loyd', 'loyd.cfg'),
         ("Drunkard's maze", 'drunkard.cfg'), ('Galton board', 'galton.cfg')]),
 }
