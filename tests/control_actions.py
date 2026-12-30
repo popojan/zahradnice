@@ -157,6 +157,27 @@ def main():
             check('%s: %s and back' % (menu, label),
                   (len(moves) > 2, moves[-1], cursor), (True, menu, [label]))
 
+    # The Evolution menu is written by hand. Its programs must leave nothing of it on the screen.
+    evolution = 'experiments/index.cfg'
+    with open(os.path.join(REPO, evolution), encoding='utf-8') as f:
+        text = f.read()
+    # the menu's one anchor stands for the `e` of `sandpile`
+    entries = [m.replace('@', 'e').replace('~', ' ').strip()
+               for m in re.findall(r'^(?:  |@@)\| \|~(.*)$', text, re.M)][:-1]
+    check('every program of the Evolution menu has its row',
+          len(entries), len(re.findall(r'^#program ', text, re.M)))
+    for i, label in enumerate(entries):
+        go = T + ('s' + T) * i + 'e' + 'TF' * 3000     # F: the clock Manna fills its board by
+        _, screen = run(binary, evolution, go)
+        check('%s: nothing of the menu is left' % label,
+              [s for s in ('E V O L', '|x|', '| |') if s in screen], [])
+        _, screen = run(binary, evolution, go + 'q' + T, trace=trace)
+        with open(trace, encoding='utf-8') as f:
+            moves = [l.split('\t')[3].strip() for l in f if l.startswith('program_load')]
+        os.remove(trace)
+        cursor = [l.split('|x|', 1)[1].strip() for l in screen.split('\n') if '|x|' in l]
+        check('%s: q leads back' % label, (len(moves), moves[-1], cursor), (3, evolution, [label]))
+
     # Every parent named is there.
     lost = []
     for folder, _, files in (w for d in ('programs', 'experiments') for w in os.walk(os.path.join(REPO, d))):

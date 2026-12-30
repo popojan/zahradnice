@@ -238,7 +238,7 @@ Watch one live: `./zahradnice "experiments/fabric/fabric-tm-C=8-S=4.cfg"`
 needs a terminal ≥ 28 rows; press `b`, then type bits and phases by hand.
 
 **Watch it learn by itself:** `./zahradnice experiments/fabric/keep-free.cfg` (53 rows;
-SPACE starts; also from the main menu under Evolution → Learning fabric). The keep fabric
+also from the main menu under Living → Evolution → Learning fabric). The keep fabric
 with no phases and no driver, `gen_keep_free.py`: one timing trigger, a head that deals eight
 random bits (two rules of equal weight), rows that check their literals as the bits arrive and
 decide — undecided, matched, failed — tokens that ride the lanes into the P, N and DONE
