@@ -33,7 +33,7 @@ def answer(job):
     """The large digit it ends with, or None."""
     seed, ink, more = job
     top, left = min(r for r, _ in ink), min(c for _, c in ink)
-    dots = ['@%d,%d;l' % (r - top + 5, 22 + 2 * (c - left + 7)) for r, c in sorted(ink)]
+    dots = ['@%d,%d;l' % (r - top + 2, 22 + 2 * (c - left + 7)) for r, c in sorted(ink)]
     # the second half may come after an answer to the first
     script = 'T' * 1500 + ''.join(dots[:more]) + 'T' * (20000 if more else 0) + ''.join(dots[more:])
     p = subprocess.run([HEADLESS, os.path.join(REPO, 'programs', 'math', 'reader.cfg'), '--seed', str(seed),
@@ -43,9 +43,9 @@ def answer(job):
     if lines[1][gen.NAMES] != gen.DONE:
         return None
     high, wide = gen.PIXEL
-    seen = [''.join('#' if lines[1 + gen.SHOWN[0] + r * high][80 + gen.SHOWN[1] + c * wide] == '█' else '.' for c in range(3)) for r in range(5)]
+    seen = [''.join('#' if lines[1 + gen.SHOWN[0] + r * high][gen.SHOWN[1] + c * wide] == '█' else '.' for c in range(3)) for r in range(5)]
     fits = [d for d in range(10) if [l.split()[d] for l in gen.FONT] == seen]
-    quiet = not any(ch in gen.DIGITS for l in lines[1:] for ch in l[gen.WELL:80 + gen.FENCE])
+    quiet = not any(ch in gen.DIGITS for l in lines[1:] for ch in l[gen.WELL:])
     # and the bars are there still, the longest one being that of the answer
     full = [d for d in range(10) if lines[1 + gen.ROW[d]][:gen.GATE] == gen.BAR * gen.GATE]
     return fits[0] if fits and quiet and full == fits else 'garbled'

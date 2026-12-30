@@ -23,7 +23,8 @@ import numpy as np
 from scipy import ndimage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SIDE, REACH, ON, NOT, POWER = 20, 6, 3, 5, 3
+SIDE, REACH, ON, NOT, POWER = 26, 8, 3, 5, 3
+LOW, HIGH = 8, 20                       # how high a digit may be, in cells
 
 
 def load(where, name):
@@ -53,7 +54,7 @@ def thin(b):
 
 
 def by_hand(y, x, digit, r):
-    """MNIST is American: a seven gets its bar, and a one its flag."""
+    """MNIST is American: a seven gets its bar, a one its flag, a nine a curl."""
     top, h = y.min(), np.ptp(y)
     if digit == 7:
         at = top + r.uniform(.42, .62) * h
@@ -64,11 +65,15 @@ def by_hand(y, x, digit, r):
     if digit == 1:
         t, a = np.linspace(0, 1, 60) * r.uniform(.22, .5) * h, r.uniform(.5, 1.2)
         return np.append(y, top + t * np.cos(a)), np.append(x, x[y == top].mean() - t * np.sin(a))
+    if digit == 9:
+        t, w, up = np.linspace(0, 1, 60), r.uniform(.2, .5) * h, r.uniform(0, .2) * h
+        end = x[y >= y.max() - 1].mean()
+        return np.append(y, y.max() + .08 * h * np.sin(np.pi * t) - up * t ** 2), np.append(x, end - w * t)
     return y, x
 
 
 def draw(job):
-    """A digit as a line one cell wide, 9 to 14 cells high, a bit askew."""
+    """A digit as a line one cell wide, LOW to HIGH cells high, a bit askew."""
     picture, seed, digit, ours = job
     r = np.random.default_rng(seed)
     big = ndimage.zoom(picture.astype(float), 3, order=1) > 110
@@ -77,7 +82,7 @@ def draw(job):
         y, x = np.nonzero(big)
     if r.random() < ours:
         y, x = by_hand(y, x, digit, r)
-    s = r.uniform(9, 14) / max(np.ptp(y) + 1, .6 * (np.ptp(x) + 1), 1)
+    s = r.uniform(LOW, HIGH) / max(np.ptp(y) + 1, .6 * (np.ptp(x) + 1), 1)
     sx, shear, tilt = s * r.uniform(.8, 1.25), r.uniform(-.2, .2), r.uniform(-.12, .12)
     y, x = y - y.mean(), x - x.mean()
     y, x = (y + tilt * x) * s, (x + shear * y) * sx

@@ -19,13 +19,23 @@ shares are so even, 0.12 against 0.11, that no lottery can tell them apart.
 
 | | right |
 |---|---|
-| this rule set by arithmetic, 5000 test digits | 0.86 |
-| the first 80 of them by arithmetic | 0.91 |
-| the same by `reader.cfg`, headless | 0.89 |
+| this rule set by arithmetic, 5000 test digits, 8 to 20 cells high | 0.84 |
 
-MNIST is American, so half of the sevens get a bar here and half of the ones a flag.
-Without that, 0.54 of the barred sevens were read and 0.35 of the flagged ones; with
-it, 0.79 and 0.95 (150 test digits each).
+There is no frame, but there is a size: rows have fixed offsets. Trained on digits 9
+to 14 cells high, it read nines of 20 cells as noughts. Now 8 to 20 are learned (1000
+test digits each, by arithmetic; before that, in brackets):
+
+| height | all | nines |
+|---|---|---|
+| 8 | 0.77 (0.73) | 0.80 (0.86) |
+| 11 | 0.90 (0.92) | 0.88 (0.95) |
+| 14 | 0.90 (0.85) | 0.84 (0.74) |
+| 17 | 0.86 (0.67) | 0.76 (0.42) |
+| 20 | 0.81 (0.54) | 0.58 (0.14) |
+
+MNIST is American, so half of the sevens get a bar here, half of the ones a flag and
+half of the nines a curled tail. An earlier rule set without the first two read 0.54
+of the barred sevens and 0.35 of the flagged ones; with them, 0.79 and 0.95.
 
 `reader.cfg` lays out the paper, `reader-votes.cfg` reads, `reader-read.cfg` shows the
 answer and is still: when the first bar is full there is nothing left to vote on.

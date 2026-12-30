@@ -22,13 +22,12 @@ ONCE, TWICE = 'abcdefghij', 'ABCDEFGHIJ'        # the vote before, and the two b
 NONE, DONE = '-', '='                   # no vote yet; it has been read, wipe that first
 GATE = 19                               # the column where runners start; the bars are left of it
 NAMES, WELL, WIDE = GATE + 1, GATE + 2, GATE + 3        # columns: labels and judge, shaft, canvas
-ROW = [2 * d + 1 for d in range(10)]    # of the bars, below the judge
+ROW = [d + 1 for d in range(10)]        # of the bars, below the judge
 FONT = ('### ..# ### ### #.# ### ### ### ### ###', '#.# ..# ..# ..# #.# #.. #.. ..# #.# #.#',
         '#.# ..# ### ### ### ### ### ..# ### ###', '#.# ..# #.. ..# ..# ..# #.# ..# #.# ..#',
         '### ..# ### ### ..# ### ### ..# ### ###')
 PIXEL = 1, 2                            # rows, columns: as large as a cell of ink
-FENCE = -10                             # right of it, counted round the edge, the answer
-SHOWN = 2, FENCE + 2                    # its top left corner
+SHOWN = 14, 13                          # the top left corner of the answer, below the bars
 
 COMMON = '''\
 #! {help}
@@ -104,11 +103,9 @@ def start():
                  '#program N reader-votes.cfg\n#control X clear\n\n^\n^%s*r\n^Sul\n' % EDGE)
     out += ['\n# --- lay it out: labels, the judge, the shaft, the canvas ---']
     cells = {(r, NAMES): DIGITS[d] for d, r in enumerate(ROW)}
-    cells.update({(0, NAMES): NONE, (0, WELL): SHAFT, (0, WIDE): OFF, (0, FENCE): EDGE})
+    cells.update({(0, NAMES): NONE, (0, WELL): SHAFT, (0, WIDE): OFF})
     out += [rule({}, cells, head('S', 'T', '~')),
             rule({(1, 0): '~'}, {(1, 0): SHAFT}, head(SHAFT, 'T', ' ', '00')),
-            # the fence first, or the canvas gets round it
-            rule({(1, 0): '~'}, {(1, 0): EDGE}, head(EDGE, 'T', ' ', weight=10**9)),
             rule({(0, 2): '~', (0, 3): '~'}, {(0, 2): OFF}, head(OFF, 'T', ' ')),
             rule({(1, 0): '~', (1, 1): '~'}, {(1, 0): OFF}, head(OFF, 'T', ' '))]
     return out + ink('N')
