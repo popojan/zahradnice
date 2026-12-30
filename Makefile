@@ -236,6 +236,7 @@ update-tests: zahradnice-headless
 # --- release packaging (unchanged) ---
 
 RELEASE_DIR=release
+.PHONY: release   # the directory of that name must not count as done
 release:
 	mkdir -p ${RELEASE_DIR}/zahradnice/programs
 	cp index.cfg ${RELEASE_DIR}/zahradnice

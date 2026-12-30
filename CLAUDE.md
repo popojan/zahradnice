@@ -11,7 +11,7 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 **Primary build targets:**
 - `make` or `make zahradnice-speed` - Speed-optimized build (-O3)
 - `make zahradnice-size` - Size-optimized build (-Os with aggressive stripping)
-- `make install` - Creates release package with compressed programs
+- `make release` - Packs `release/zahradnice.tar.gz` (the binary as built, every tracked program of `programs/`, `demos/`, `experiments/`) and the sounds
 - `make soko` - Downloads and processes Sokoban levels from web
 
 **Running programs:**
