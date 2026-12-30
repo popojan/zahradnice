@@ -191,6 +191,7 @@ A key asks for one matching rule anywhere; a mouse event asks for one matching r
 - `#mouse <event> <char> <width> <height>` aims with a tile of that size instead of the `#grid` one, for a program whose world must wrap in larger tiles than it wants to point at.
 - `drag` fires once per tile entered. Cells the pointer skipped on a quick drag are filled in along a straight line.
 - `<char>` stays an ordinary trigger: typing it fires the rule anywhere. Pick a character nobody types if that matters.
+- A stroke goes on when the program changes in the middle of it, if the new one wires the mouse the same way.
 - Mouse events always apply one rule, count as `{moves}`, and work while paused, like keys.
 - While such a program runs, most terminals select text only with Shift held.
 

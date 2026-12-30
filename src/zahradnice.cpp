@@ -204,17 +204,22 @@ struct Placed { wchar_t trig; int r, c; };
 class Mouse {
 public:
     // Ask the terminal only for what the program wires: a terminal that
-    // reports the mouse stops selecting text with it.
-    void listen(const std::map<std::string, wchar_t> &wired) {
+    // reports the mouse stops selecting text with it. True if this program
+    // wires it as the last one did: then a stroke goes on over the switch.
+    bool listen(const std::map<std::string, wchar_t> &wired) {
+        if (wired == last_wired) return true;
+        last_wired = wired;
+        held = nullptr;
         const bool drag = wired.count("drag") || wired.count("rightdrag");
+        if (dragging && !drag) std::fputs("\033[?1002l", stdout);
         mousemask(wired.empty() ? 0 : ALL_MOUSE_EVENTS | REPORT_MOUSE_POSITION, nullptr);
         mouseinterval(0);           // press and release as they happen, no click guessing
-        if (drag != dragging) {     // motion while a button is held; curses never asks for it
-            std::fputs(drag ? "\033[?1002h" : "\033[?1002l", stdout);
-            std::fflush(stdout);
-        }
+        // Motion while a button is held; curses never asks for it, and what it
+        // does ask for turns this off, hence last and every time.
+        if (drag) std::fputs("\033[?1002h", stdout);
+        std::fflush(stdout);
         dragging = drag;
-        held = nullptr;
+        return false;
     }
 
     void read(const std::map<std::string, wchar_t> &wired, const Grammar2D &g,
@@ -259,6 +264,7 @@ private:
         last_c = c;
     }
 
+    std::map<std::string, wchar_t> last_wired;
     bool dragging = false;
     const char *held = nullptr;     // the event a move means now, if a button is down
     int last_r = 0, last_c = 0;
@@ -1120,8 +1126,7 @@ int main(int argc, char *argv[]) {
         if (was_running) {
             paused = false;
         }
-        mouse.listen(cfg.mouse);
-        clicks.clear();
+        if (!mouse.listen(cfg.mouse)) clicks.clear();
 
         wint_t wch = L' ';
 

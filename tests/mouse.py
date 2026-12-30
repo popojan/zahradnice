@@ -162,4 +162,26 @@ with tempfile.TemporaryDirectory() as d:
     shifts = len(re.findall(rb'\x1bM|\x1b\[\d*[LMST]', log))
     check('frames-shown-whole', len(frames) > 50 and shifts > 0 and not loose,
           (len(frames), shifts, loose[:80]))
+
+    # one stroke through a program that hands over at its first cell
+    wires = '#mouse left g\n#mouse drag g\n'
+    with open(os.path.join(d, 'second.cfg'), 'w') as f:
+        f.write(wires + '==.gB20\n@@@\n')
+    with open(prog, 'w') as f:
+        f.write(wires + '#program N second.cfg\n^\n^.**\n=N.gA20\n@@@\n')
+    child = Recorder(CURSES, [prog, '--seed', '1', '--trace', trace])
+    try:
+        time.sleep(0.7)
+        for event in (at(0, 5, 10), at(32, 5, 14), at(32, 5, 20), at(0, 5, 20, 'm')):
+            child.press(event)
+            time.sleep(0.05)
+        time.sleep(0.4)
+        log = child.log
+    finally:
+        child.stop()
+    got = [g[1:] for g in applies(trace)]
+    # a real terminal tells of motion only in mode 1002, and 1000 ends that
+    modes = re.findall(rb'\x1b\[\?[\d;]*100[023]h', log)
+    check('stroke-goes-on-over-a-switch', [g[1] for g in got] == list(range(10, 21))
+          and modes[-1:] == [b'\x1b[?1002h'], (got, modes))
 sys.exit(1 if failed else 0)
