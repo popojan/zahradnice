@@ -264,6 +264,16 @@ private:
     int last_r = 0, last_c = 0;
 };
 
+// To move a few cells, curses may insert a whole line and then mend what moved
+// with it, down to the last row. The terminal is to show it only when mended;
+// one that does not know this mode ignores it.
+static void show_frame() {
+    auto say = [](const char *mode) { if (write(STDOUT_FILENO, mode, 8) < 0) {} };
+    say("\033[?2026h");
+    refresh();
+    say("\033[?2026l");
+}
+
 // Drawing happens in frames, not steps. A change waits up to FRAME_MS, so a
 // burst that settles within it is seen only settled, and it is drawn at once
 // when the engine is about to sleep past that anyway.
@@ -1163,7 +1173,7 @@ int main(int argc, char *argv[]) {
                     mvaddwstr(off_row, off_col + start_col, lhsa_truncated.c_str());
                 }
             }
-            refresh();
+            show_frame();
         };
         bool undrawn = true;
         auto undrawn_since = std::chrono::steady_clock::now();

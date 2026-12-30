@@ -147,4 +147,19 @@ with tempfile.TemporaryDirectory() as d:
         child.stop()
     check('burst-drawn-settled', cells[:1] == [b'S'] and cells[-1:] == [b'9']
           and not set(cells) & {b'%d' % i for i in range(1, 9)}, cells)
+
+    # curses may shift half the screen to move a few cells, then mend it: all of
+    # a frame has to come between "hold the picture" and "show it"
+    child = Recorder(CURSES, [os.path.abspath('programs/math/galton.cfg'), '--seed', '1'])
+    try:
+        time.sleep(2.5)
+        log = child.log
+    finally:
+        child.stop()
+    first = log.find(b'\x1b[?2026h')
+    frames = log[first:log.rfind(b'\x1b[?2026l')].split(b'\x1b[?2026h')[1:]
+    loose = b''.join(f.split(b'\x1b[?2026l')[1] for f in frames[:-1])
+    shifts = len(re.findall(rb'\x1bM|\x1b\[\d*[LMST]', log))
+    check('frames-shown-whole', len(frames) > 50 and shifts > 0 and not loose,
+          (len(frames), shifts, loose[:80]))
 sys.exit(1 if failed else 0)
