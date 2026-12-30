@@ -143,7 +143,7 @@ def main():
     sys.path.insert(0, os.path.join(REPO, 'tools'))
     import gen_menu
     for name, (_, _, entries) in gen_menu.MENUS.items():
-        menu = 'programs/' + name
+        menu = os.path.normpath('programs/' + name)
         for i, (label, path) in enumerate(entries):
             if 'story' in path:
                 continue

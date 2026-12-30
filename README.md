@@ -47,6 +47,10 @@ worlds, mathematics, a story) or run directly:
   * meditative visual experience
 * **maze for two** (`programs/games/maze.cfg`)
   * two-player maze game
+* **snow** (`programs/places/snow.cfg`)
+  * a house, a wood and a chimney, and it is snowing
+* **demos** (`demos/`)
+  * the smallest programs there are, to be read
 * **hex** (`programs/places/hex/`)
   * hex-grid world to walk around
 * **cubes**

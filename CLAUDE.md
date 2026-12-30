@@ -82,7 +82,7 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
   is named (`pop=`, `grains=`, `births=`, `reward=`) — it gains `{help}` rather than
   losing the template.
 - `/programs/archived/` - Retired programs, kept but not menu-reachable
-- `/demos/` - Tutorial and demonstration programs
+- `/demos/` - The smallest programs, to be read (`demos/index.cfg`, in the menu); `story/` is the story
 
 ## Key Controls
 

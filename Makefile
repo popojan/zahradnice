@@ -237,7 +237,7 @@ RELEASE_DIR=release
 release:
 	mkdir -p ${RELEASE_DIR}/zahradnice/programs
 	cp index.cfg ${RELEASE_DIR}/zahradnice
-	git ls-files 'programs/*.cfg' 'demos/story/*.cfg' 'experiments/*.cfg' \
+	git ls-files 'programs/*.cfg' 'demos/*.cfg' 'experiments/*.cfg' \
 	  | grep -v '^programs/\(archived\|animation\|partial\)/' \
 	  | xargs cp --parents -t ${RELEASE_DIR}/zahradnice
 	cp zahradnice ${RELEASE_DIR}/zahradnice

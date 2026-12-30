@@ -180,7 +180,7 @@ with ThreadPoolExecutor(4) as pool:
     failed += not ok
     print('%s climb/met every height%s' % ('PASS' if ok else 'FAIL', '' if ok else ': %s' % met))
     # from the menu, whose letters are matter as well
-    for name, entry, size in (('Cubes', 3, (24, 80)), ('Climb', 4, (24, 80)), ('Climb', 4, (33, 97))):
+    for name, entry, size in (('Cubes', 4, (24, 80)), ('Climb', 5, (24, 80)), ('Climb', 5, (33, 97))):
         out = run(size, 1, 'TTTT' + 's' * entry + 'e' + 'T' * 9000 + 'gTTTTTTTTTTz' * 1500 + 'T' * 300,
                   MENU)
         me, ground = lift(out, size)

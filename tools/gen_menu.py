@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generate the main menu and those of its branches, programs/*/index.cfg.
+"""Generate the main menu and those of its branches, programs/*/index.cfg and
+demos/index.cfg.
 
 python3 tools/gen_menu.py       writes them all
 
@@ -12,12 +13,13 @@ import os
 MENUS = {                               # file: title, what `q` does, (label, path)...
     'index.cfg': ('MENU', None, [
         ('Games', 'games'), ('Places', 'places'), ('Living', 'living'),
-        ('Mathematics', 'math'), ('Sherlock Holmes', '../demos/story/dancing.cfg')]),
+        ('Mathematics', 'math'), ('Demos', '../demos'), ('Sherlock Holmes', '../demos/story/dancing.cfg')]),
     'games/index.cfg': ('GAMES', '../index.cfg', [
         ('Snake', 'snake'), ('Tetris', 'tetris'), ('Sokoban', 'sokoban'), ('Mines', 'mines.cfg'),
         ('High Noon', 'highnoon.cfg'), ('Maze for Two', 'maze.cfg'), ('Plosinovka', 'plosinovka.cfg')]),
     'places/index.cfg': ('PLACES', '../index.cfg', [
         ('Flowers', 'flowers.cfg'), ('Zen Garden', 'zen.cfg'), ('Hex', 'hex'),
+        ('Snow', 'snow.cfg'),
         ('Cubes', 'cubes'), ('Climb', 'cubes/climb.cfg')]),
     'living/index.cfg': ('LIVING', '../index.cfg', [
         ('Game of Life', 'life-setup.cfg'), ('Ants', 'ants.cfg'), ('Chase', 'chase.cfg'),
@@ -27,6 +29,9 @@ MENUS = {                               # file: title, what `q` does, (label, pa
         ('Percolation', 'percolation.cfg'),
         ('Fifteen', 'fifteen.cfg'), ('Fifteen by Loyd', 'loyd.cfg'),
         ("Drunkard's maze", 'drunkard.cfg'), ('Galton board', 'galton.cfg')]),
+    '../demos/index.cfg': ('DEMOS', '../programs/index.cfg', [
+        ('Hello World', 'hello.cfg'), ('Ni hao', 'nihao.cfg'),
+        ('Basic transform', '01-basic-transform.cfg'), ('Comments and help', '02-comments-help.cfg')]),
 }
 # programs that end up elsewhere than they began: (menu, label, path)
 ALSO = [('math/index.cfg', 'Percolation', 'percolated.cfg')]
