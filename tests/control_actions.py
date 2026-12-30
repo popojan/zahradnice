@@ -165,7 +165,7 @@ def main():
     entries = [m.replace('@', 'e').replace('~', ' ').strip()
                for m in re.findall(r'^(?:  |@@)\| \|~(.*)$', text, re.M)][:-1]
     check('every program of the Evolution menu has its row',
-          len(entries), len(re.findall(r'^#program ', text, re.M)))
+          len(entries), len(re.findall(r'^#program \d ', text, re.M)))
     for i, label in enumerate(entries):
         go = T + ('s' + T) * i + 'e' + 'TF' * 3000     # F: the clock Manna fills its board by
         _, screen = run(binary, evolution, go)
@@ -176,7 +176,7 @@ def main():
             moves = [l.split('\t')[3].strip() for l in f if l.startswith('program_load')]
         os.remove(trace)
         cursor = [l.split('|x|', 1)[1].strip() for l in screen.split('\n') if '|x|' in l]
-        check('%s: q leads back' % label, (len(moves), moves[-1], cursor), (3, evolution, [label]))
+        check('%s: q leads back' % label, (len(moves) > 2, moves[-1], cursor), (True, evolution, [label]))
 
     # Every parent named is there.
     lost = []

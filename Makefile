@@ -186,6 +186,7 @@ test-games: zahradnice-headless
 	@python3 tests/mathematics.py ./zahradnice-headless
 	@python3 tests/reader.py 40 ./zahradnice-headless
 	@python3 tests/circle.py ./zahradnice-headless
+	@python3 tests/fabric.py ./zahradnice-headless
 
 # A saved picture is the whole state: a run cut in two is the same run.
 test-picture: zahradnice-headless

@@ -237,7 +237,7 @@ python3 ~/github/loom/torchfab.py "fabric-tm-C=8-S=4.cfg" --screen 29,20 --repli
 Watch one live: `./zahradnice "experiments/fabric/fabric-tm-C=8-S=4.cfg"`
 needs a terminal ≥ 28 rows; press `b`, then type bits and phases by hand.
 
-**Watch it learn by itself:** `./zahradnice experiments/fabric/keep-free.cfg` (53 rows;
+**Watch it learn by itself:** `./zahradnice experiments/fabric/keep-free.cfg` (36 lines;
 also from the main menu under Living → Evolution → Learning fabric). The keep fabric
 with no phases and no driver, `gen_keep_free.py`: one timing trigger, a head that deals eight
 random bits (two rules of equal weight), rows that check their literals as the bits arrive and
@@ -250,3 +250,13 @@ it is 255 events per sample and 100 % from about the thousandth sample on (loom
 `results/keep.md`, "No phases"). Two glyph collisions were found building it — `E` is synapse
 +5, `B` is synapse +2 and was the build anchor — so the generator asserts every marker glyph
 against the synapse alphabet.
+
+**The same, explained:** `./zahradnice experiments/fabric/annotated.cfg` (36 × 80; in the menu as
+Fabric, annotated; `NOTES=1 python3 gen_keep_free.py` writes it). Beside every row stands what it says
+(`b1 ∧ ¬b2 yes 5`), a marker shows the stage — deal, count, decide, teach — and a strip keeps the last
+144 answers. `SPACE` pauses, `T` then makes one rewrite, `M` runs on to the next stage and `B` to the next
+answer; `1` `2` `3` are 25, 500 and up to 20 000 rewrites a second. The stages name what closes them: rows
+already check while bits are dealt, there are still no phases. All captions are further writes of the
+fabric's own rules, so under one seed it learns step for step like `keep-free.cfg` (`tests/fabric.py`).
+Both editions lost the empty third line of every row, 53 lines before, and show numbers as digits; the
+letters of the generator (`M`, `Z`, `A..H`) are its names, `SKIN` says what is drawn.
