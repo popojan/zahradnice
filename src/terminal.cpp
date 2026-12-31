@@ -47,14 +47,7 @@ void Terminal::measure() {
         ws.ws_row = 24;
         ws.ws_col = 80;
     }
-    std::vector<Cell> fresh(static_cast<size_t>(ws.ws_row) * ws.ws_col, BLANK);
-    for (int r = 0; r < std::min<int>(rows_, ws.ws_row); ++r)
-        for (int c = 0; c < std::min<int>(cols_, ws.ws_col); ++c)
-            fresh[static_cast<size_t>(r) * ws.ws_col + c] = want[static_cast<size_t>(r) * cols_ + c];
-    rows_ = ws.ws_row;
-    cols_ = ws.ws_col;
-    want.swap(fresh);
-    have.assign(want.size(), UNKNOWN);
+    resize(ws.ws_row, ws.ws_col);
     stale = true;
 }
 
@@ -67,44 +60,6 @@ void Terminal::send(const std::string& s) {
     }
 }
 
-static int width_of(wchar_t ch) { return ch < 0x80 ? 1 : std::max(1, wcwidth(ch)); }
-
-void Terminal::set(int r, int c, wchar_t ch, int slot, int attrs) {
-    if (r < 0 || c < 0 || r >= rows_ || c >= cols_) return;
-    if (!ch) ch = L' ';
-    if (ch < 0x20 || ch == 0x7f) ch = L'?';
-    want[static_cast<size_t>(r) * cols_ + c] = {ch, static_cast<short>(slot), static_cast<short>(attrs)};
-}
-
-void Terminal::put(int r, int c, wchar_t ch, int color_slot, int attrs) {
-    set(r + offset_row, c + offset_col, ch, color_slot, attrs);
-}
-
-void Terminal::register_pair(int slot, char fore, char back) {
-    if (slot < 0) return;
-    if (static_cast<size_t>(slot) >= pairs.size()) pairs.resize(slot + 1, {7, 0});
-    pairs[slot] = {fore, back};
-}
-
-void Terminal::clear() {
-    std::fill(want.begin(), want.end(), BLANK);
-}
-
-void Terminal::print(int r, int c, const std::wstring& s) {
-    for (const wchar_t ch : s) {
-        set(r, c, ch, 0, 0);
-        c += width_of(ch);
-    }
-}
-
-std::wstring Terminal::line(int r, int c, int n) const {
-    std::wstring s;
-    for (int i = c; i < std::min(c + n, cols_); ++i)
-        s += want[static_cast<size_t>(r) * cols_ + i].ch;
-    s.resize(s.find_last_not_of(L' ') + 1);
-    return s;
-}
-
 void Terminal::show() {
     std::string out;
     if (stale) {
@@ -115,17 +70,7 @@ void Terminal::show() {
     int slot = -1, attrs = -1;
     std::vector<Cell> row(cols_);
     for (int r = 0; r < rows_; ++r) {
-        // A cell holds one character, wide or not: each stands in its own column,
-        // or after its neighbour, if that one is wide. A blank under it is not seen.
-        for (int c = 0, end = 0; c < cols_; ++c) {
-            const Cell& cell = want[static_cast<size_t>(r) * cols_ + c];
-            if (c < end && cell.ch == L' ') continue;
-            const int at = std::max(c, end), width = width_of(cell.ch);
-            end = at + width;
-            if (end > cols_) { if (at < cols_) row[at] = BLANK; break; }
-            row[at] = cell;
-            if (width > 1) row[at + 1] = {0, cell.slot, cell.attrs};
-        }
+        lay_row(r, row);
         int cursor = -1;                              // its column, if known
         for (int c = 0; c < cols_; ++c) {
             Cell& old = have[static_cast<size_t>(r) * cols_ + c];

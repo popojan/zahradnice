@@ -52,6 +52,9 @@ private:
     struct Pair { char fore, back; };
 
     void set(int r, int c, wchar_t ch, int slot, int attrs);
+    void resize(int rows, int cols);
+    void lay_row(int r, std::vector<Cell>& row) const;
+    static int width_of(wchar_t ch);
     void enter();
     void measure();
     void send(const std::string& s);
