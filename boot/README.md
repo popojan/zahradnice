@@ -36,7 +36,7 @@ make -C boot run-text   # in this terminal, leave with Ctrl-a x
 1. **Vendor, in colour.** A colour is `fore | back << 4`, numbered as on the PC of 1981: 0 black, 1 blue, 2 green, 4 red, +8 brighter. Text is UTF-16, so `u"..."`, and a new line is `\r\n`.
 2. **Wait for a key.** `wait_for_event` takes a count and a pointer to the first event, and tells which one came. This is what `Terminal::key` will be.
 3. **Echo until ESC.** `print` wants a string: two `efi_char`, the second 0.
-4. **List files.** Each `handle_protocol` asks a handle for one of its interfaces. Before each `read`, set the size back to that of the buffer: the call overwrites it. The buffer has to be aligned to 8 bytes; 1024 bytes will do.
+4. **List files.** Each `handle_protocol` asks a handle for one of its interfaces. Before each `read`, set the size back to that of the buffer: the call overwrites it. The buffer has to be aligned to 8 bytes; 1024 bytes will do. The stick holds a few files to be found, among them `nihao.cfg`, and one with Czech letters in its name, to see what the font of the firmware can do.
 
 Everything returns an `efi_status`; ask `EFI_ERROR` before using what came back. There is no libc, and no `printf`: numbers have to be turned to text by hand. If the linker misses `memset` or `memcpy`, the compiler made a call of a loop or an initialiser; write the function.
 
@@ -44,7 +44,7 @@ A crash shows registers on the serial line, so look at `run-text`.
 
 ### On a real PC
 
-1. Copy the content of `build/esp` to a stick with a FAT file system, so that it holds `EFI/BOOT/BOOTX64.EFI`. Nothing has to be formatted or overwritten.
+1. Copy the content of `build/esp` to a stick with a FAT file system, so that it holds `EFI/BOOT/BOOTX64.EFI`: `cp -r boot/build/esp/. <where it is mounted>/`. FAT32 is the safest; what else is on the stick does not matter.
 2. Turn Secure Boot off in the firmware setup (F2 on a Dell), or the file is refused. If a disk is unlocked by the TPM (BitLocker, or LUKS with `systemd-cryptenroll`), have its recovery key or passphrase at hand first.
 3. Choose the stick in the boot menu (F12 on a Dell).
 4. Turn Secure Boot on again afterwards.

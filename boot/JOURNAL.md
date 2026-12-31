@@ -30,7 +30,7 @@ Newest last. What was tried, what came out, what was decided and why.
 
 **The PC for trying it.** Gigabyte GA-Z68X-UD3H-B3 with an i5-2500K, of 2011. It came with an Award BIOS; the firmware in it now is U1n by American Megatrends, of July 2016, the last of Gigabyte's beta UEFI versions for this board ([list](https://www.gigabyte.com/us/Motherboard/GA-Z68X-UD3H-B3-rev-10/support)). So it should start `BOOTX64.EFI`, and boot sectors as well: Windows on it is started the old way. A PC on the very border of the two ages, good for a 386 edition too. Sound is HD Audio with a Realtek ALC889. Not tried yet: whether the stick shows up as `UEFI:` in the F12 menu, and whether the graphics card has a framebuffer for UEFI.
 
-**First boot on a real PC.** The skeleton, as a folder `EFI` added to an old FAT16 stick with DOS on it, runs on the Gigabyte. After its five seconds the firmware goes on to Windows, which still starts the old way.
+**First boot on a real PC.** The skeleton, on a stick freshly formatted as FAT32, runs on the Gigabyte. After its five seconds the firmware goes on to Windows, which still starts the old way.
 
 - The setup had to allow both UEFI and Legacy; Legacy stays first, for the sake of Windows. F12 then offers `UEFI: USB`.
 - With UEFI first the screen was black with the text in its corner. With Legacy first the text was in the corner of a smaller black window, and part of the maker's logo showed beneath. Seen once each. A guess: the text console is smaller than the picture, and clearing it clears no more than itself. If so, it is one more reason to draw the whole screen ourselves (stage 3).

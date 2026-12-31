@@ -9,6 +9,13 @@ CFLAGS = -target x86_64-unknown-windows -std=c11 -Os -Wall -Wextra \
 
 APP = build/esp/EFI/BOOT/BOOTX64.EFI
 
+all: $(APP) files
+
+# Something to list: stick/ and the first programs.
+files:
+	@mkdir -p build/esp
+	cp -r stick/. ../demos/hello.cfg ../demos/nihao.cfg build/esp/
+
 # The one path that firmware tries on a stick it knows nothing about.
 $(APP): build/hello.obj
 	@mkdir -p $(@D)
@@ -28,13 +35,13 @@ MACHINE = -machine q35 -m 256 -nic none \
 	-drive if=pflash,format=raw,file=build/vars.fd \
 	-drive format=raw,file=fat:rw:build/esp
 
-run: $(APP) build/vars.fd
+run: all build/vars.fd
 	$(QEMU) $(MACHINE)
 
-run-text: $(APP) build/vars.fd
+run-text: all build/vars.fd
 	$(QEMU) $(MACHINE) -nographic
 
 clean:
 	rm -rf build
 
-.PHONY: run run-text clean
+.PHONY: all files run run-text clean
