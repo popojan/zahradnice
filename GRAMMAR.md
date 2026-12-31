@@ -214,7 +214,7 @@ A key asks for one matching rule anywhere; a mouse event asks for one matching r
 | `clear` | Clear screen and re-apply the program's starting symbols. |
 | `return [<path>]` | Go to `<path>`, the program this one belongs under. Quits if this is the program the run began with. Without a path, goes to that program. |
 | `reset` | Go to the program the run began with. |
-| `quit` | Quit the application. |
+| `quit [<why>]` | Quit the application. With `<why>`, as a failure: it goes to stderr and the exit status is 1. |
 | `print <text>` | Write `<text>` to stdout, `\n` being a new line. Headless only; under curses it does nothing. |
 
 Any other action word is accepted by the parser and then silently ignored at runtime.

@@ -227,6 +227,7 @@ int run_headless_input(const HeadlessOptions& given) {
         return next_trig(t);
     };
     bool stopped = false;           // --max-steps reached
+    std::string why;                // the program gave up
 
     std::string config = resuming ? picture.program : initial_config;
     std::string prev_config;
@@ -341,6 +342,7 @@ int run_headless_input(const HeadlessOptions& given) {
                 } else if (const std::string to = leave_for(action, config, initial_config);
                            !to.empty()) {
                     if (to != config) came_from = config;
+                    why = quit_reason(action);
                     config = to;
                     break;
                 }
@@ -389,7 +391,8 @@ int run_headless_input(const HeadlessOptions& given) {
     if (stats_fp) std::fclose(stats_fp);
     if (!filter) std::cerr << "Headless run: " << events
               << " events, final score=" << score << std::endl;
-    return 0;
+    if (!why.empty()) std::cerr << why << std::endl;
+    return !why.empty();
 }
 
 }

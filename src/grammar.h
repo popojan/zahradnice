@@ -434,6 +434,9 @@ namespace zg {
     // Is `action` a `print`? Then `text` is what it says, `\n` being a new line.
     bool print_text(const std::string& action, std::string& text);
 
+    // The `<why>` of `quit <why>`, a failure to be told and returned as one.
+    std::string quit_reason(const std::string& action);
+
     // Where `quit`, `reset` or `return [path]` leads from program `config`:
     // a program, or "quit"; empty for an action that stays. `home` is the
     // program the run began with. Nothing remembers who launched whom.

@@ -1302,9 +1302,13 @@ bool zg::print_text(const std::string& action, std::string& text) {
     return true;
 }
 
+std::string zg::quit_reason(const std::string& action) {
+    return action.compare(0, 5, "quit ") == 0 ? action.substr(5) : "";
+}
+
 std::string zg::leave_for(const std::string& action, const std::string& config,
                           const std::string& home) {
-    if (action == "quit") return "quit";
+    if (action == "quit" || !quit_reason(action).empty()) return "quit";
     if (action == "reset") return home;
     if (action.compare(0, 6, "return") != 0) return "";
     if (config == home) return "quit";

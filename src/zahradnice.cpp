@@ -1030,6 +1030,7 @@ int main(int argc, char *argv[]) {
 
     std::wstring preserved_rule_lhsa;  // Preserve only display info across switches
 
+    std::string why;                // the program gave up
     while (config != "quit") {
         // Mark program transition: unload previous, load new
         if (!prev_config.empty()) {
@@ -1311,6 +1312,7 @@ int main(int argc, char *argv[]) {
                         } else if (const std::string to = zg::leave_for(action, config, initial_config);
                                    !to.empty()) {
                             if (to != config) came_from = config;
+                            why = zg::quit_reason(action);
                             config = to;
                             break;
                         }
@@ -1343,6 +1345,10 @@ int main(int argc, char *argv[]) {
     endwin();
     if (!saved) {
         std::cerr << "Cannot write " << save_path << std::endl;
+        err = 1;
+    }
+    if (!why.empty()) {
+        std::cerr << why << std::endl;
         err = 1;
     }
 
