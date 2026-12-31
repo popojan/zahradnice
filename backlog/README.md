@@ -35,6 +35,7 @@ Research line (2026-09): the rewriting substrate as a learning fabric — layers
 Research documents exploring theoretical applications and advanced use cases:
 - `gravity-simulation-ideas.md` - Physics simulation possibilities in toroidal space
 - `theoretical-background.md` - Connections to L-systems, cellular automata theory
+- `computational-power.md` - Turing, linear bounded, finite: which one and when; program size; related esolangs
 - `emergent-ai-coding.md` - Spatial AI and swarm intelligence implementation strategies
 - `rl-opportunities.md` - Reinforcement learning research applications
 
