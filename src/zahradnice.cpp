@@ -619,7 +619,7 @@ static int run_replay(const std::string &replay_path, int delay_ms,
             int got = std::mbtowc(&trig, trig_s, MB_CUR_MAX);
             if (got < 1) trig = static_cast<unsigned char>(trig_s[0]);
 
-            Grammar2D::Rule rule_dummy = {};
+            Grammar2D::Fired rule_dummy = {};
             if (src_ch == 'm' && ro_s && co_s)
                 w.step_at(trig, std::atoi(ro_s), std::atoi(co_s), score_live, &rule_dummy, src_ch);
             else
@@ -1113,7 +1113,7 @@ int main(int argc, char *argv[]) {
 
         wint_t wch = L' ';
 
-        Grammar2D::Rule rule = {};  // Initialize fresh rule for each program
+        Grammar2D::Fired rule = {};  // Initialize fresh rule for each program
         // Restore preserved display info
         rule.lhsa = preserved_rule_lhsa;
 

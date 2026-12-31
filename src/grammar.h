@@ -47,10 +47,37 @@ public:
     // ... any ASCII char not in nonterminal
 
     // starting symbol
-    struct Rule {
-        wchar_t lhs;
+    // What a caller learns of the rule that fired.
+    struct Fired {
         std::wstring lhsa;
-        std::wstring rhs;
+        wchar_t sound;
+        bool load;
+        bool engine_action;
+    };
+
+    // The body compiled. A cell to read, as an offset from the anchor: it has
+    // to be `a` or `b`, or with `!` neither. `token` is how the body says it.
+    struct Read {
+        short dr, dc;
+        wchar_t token, a, b;
+        bool matches(wchar_t c) const { return (c == a || c == b) != (token == L'!'); }
+        bool exact() const { return token != L'!' && a == b && a != NONE; }
+    };
+    // A cell to write, or with `restore` to put back as local memory has it.
+    struct Write {
+        short dr, dc;
+        wchar_t c;
+        bool restore, transient;
+    };
+    static const wchar_t NONE = static_cast<wchar_t>(-1);   // on no screen
+
+    struct Rule : Fired {
+        wchar_t lhs;
+        std::wstring rhs;       // the body as written, for the checker and --stats
+        // reads[0] is the anchor. reads[1] pins an exact character if any cell
+        // does: checking it first rejects most rules, and the index is built on it.
+        std::vector<Read> reads;
+        std::vector<Write> writes;
         int ro;
         int co;
         int rm;
@@ -67,18 +94,7 @@ public:
         wchar_t rep;
         wchar_t ctxrep;
         double weight;
-        wchar_t sound;
-        bool load;
-        bool engine_action;
         int source_line = 0;
-        // First LHS cell that pins an exact character, as an offset from
-        // the anchor. Checking it costs one array read and rejects most
-        // rules before the dry run. probe_ch == 0 means the rule pins
-        // nothing (bare `@@@` body, or every cell is `!` / `%` / any-ctx)
-        // and must always be tried.
-        wchar_t probe_ch = 0;
-        int probe_dr = 0;
-        int probe_dc = 0;
     };
 
     typedef std::vector<Rule> Rules;
@@ -160,6 +176,7 @@ private:
     std::pair<int, int> origin(wchar_t s, const std::wstring &rhs, wchar_t spec, int ord = 0);
 
     void addRule(const std::wstring &lhs, const std::wstring &rhs, int source_line = 0);
+    void compile(Rule &rule) const;
 
     // UTF-8 to wide character conversion helper
     static wchar_t utf8_to_wchar(const std::string& utf8_char);
@@ -192,20 +209,15 @@ private:
 
 
 // Per-cell match outcome reported during an "explain mode" dry-run
-// (apply_impl<true> with a non-null probe sink). One probe per LHS-
-// region body cell evaluated, in body order.
+// (see Derivation::explain). One probe per cell read, the anchor first.
 struct CellProbe {
-    int body_r, body_c;       // body coords (0-indexed within rule.rhs)
+    int body_r, body_c;       // body coords (0-indexed within the body)
     int screen_r, screen_c;   // wrapped screen coords
     wchar_t body_ch;          // raw body char ('@', '&', '!', '%', or literal)
     wchar_t expected;         // resolved required char (anchor/ctx expanded)
-    wchar_t actual;           // screen_chars[screen_r * col + screen_c], '~' if SPACE
+    wchar_t actual;           // what is there, '~' if SPACE
     bool matched;
 };
-
-// Sink invoked once per probed cell. Engine ignores when null
-// (default behaviour: early-exit on first mismatch).
-using ProbeSink = void (*)(const CellProbe&, void*);
 
 struct RuleStats {
     uint32_t considered = 0;
@@ -246,11 +258,11 @@ public:
     // are returning from, or 0. It replaces the symbol of any `^…?` start.
     void start(wchar_t param_key = 0);
 
-    bool step(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char src = 0);
+    bool step(wchar_t key, int &score, Grammar2D::Fired *fired, char src = 0);
 
     // One step like step(), but only anchors in the #grid tile holding (r,c)
     // take part: a trigger with a place, which is what a mouse event is.
-    bool step_at(wchar_t key, int r, int c, int &score, Grammar2D::Rule *dbgrule, char src);
+    bool step_at(wchar_t key, int r, int c, int &score, Grammar2D::Fired *fired, char src);
 
     // Anchor characters a trigger key can rewrite. Depends only on the
     // grammar, so it is computed once per key instead of by walking every
@@ -271,8 +283,6 @@ public:
         bool has_probe = false;
     };
     const RuleIndex& rules_for(wchar_t anchor, wchar_t key);
-    const std::vector<uint32_t>* candidates(wchar_t anchor, wchar_t key,
-                                           int pr, int pc);
 
     // Instrumentation — only active when files are set; zero cost when off.
     void set_trace_file(FILE* fp) { trace_fp = fp; }
@@ -326,21 +336,15 @@ public:
     }
 
 public:
-    // Explain-mode dry run: same as apply_impl<true> but does not
-    // short-circuit on first mismatch. Reports every probed LHS cell
-    // to `sink` (called with `ctx` as its second arg). Returns true
-    // iff every cell matched. Hot path is unaffected — engine call
-    // sites continue to use apply_impl<true> with the default sink
-    // (nullptr) and early-exit on first miss.
-    bool dry_run_explain(int ro, int co, const Grammar2D::Rule &rule,
-                         ProbeSink sink, void* ctx);
+    // Every cell the rule reads with its anchor at (r,c), matching or not.
+    std::vector<CellProbe> explain(int r, int c, const Grammar2D::Rule &rule) const;
 
 private:
-    template<bool DryRun>
-    bool apply_impl(int ro, int co, const Grammar2D::Rule &rule,
-                    ProbeSink probe_sink = nullptr,
-                    void* probe_ctx = nullptr);
-
+    bool matches(int r, int c, const Grammar2D::Rule &rule) const;
+    void apply(int r, int c, const Grammar2D::Rule &rule);
+    // One step among the anchors of a rectangle, by looking at all of them.
+    bool step_scan(wchar_t key, int r0, int r1, int c0, int c1,
+                   int &score, Grammar2D::Fired *fired, char src);
 
     int getColor(char fore, char back);
 
@@ -352,24 +356,32 @@ private:
     Grammar2D g;
     std::unordered_map<wchar_t, std::unordered_set<wchar_t>> anchor_cache;
     std::unordered_map<uint64_t, RuleIndex> rule_index;
-    std::vector<uint32_t> cand_;   // scratch, reused per position
 
     // Incremental matcher: the applicable set per trigger, kept between steps
     // and repaired only around written cells. Same candidates, same order,
     // same RNG draws as the full scan -- see tests/matcher.py.
     struct Active {
-        std::vector<std::pair<int, int>> offsets;  // LHS cells of the trigger's rules
+        // Who reads a character: anchors, and at what offset. A cell that goes
+        // from x to y concerns only rules that name x or y there, `!` included.
+        struct Reader { short dr, dc; wchar_t anchor; };
+        std::unordered_map<wchar_t, std::vector<Reader>> readers;
+        std::vector<int> fringe;                   // anchors past the last whole #grid tile
         std::vector<double> weight;                // per cell, applicable rules summed
         std::vector<uint32_t> count;               // per cell, applicable rules
         std::vector<char> anchor;                  // per character, does the trigger rewrite it
         std::vector<double> tree;                  // Fenwick sums over weight
         size_t live = 0;                           // cells with count > 0
         uint32_t updates = 0;                      // since the tree was last rebuilt
+        bool rewrites(wchar_t c) const {
+            const auto i = static_cast<uint32_t>(c);
+            return i >= anchor.size() || anchor[i];
+        }
     };
     bool incremental = true;
     bool active_valid = false;
     std::unordered_map<wchar_t, Active> active;
-    std::vector<int> dirty;                        // cells written since the last repair
+    struct Dirty { int cell; wchar_t was; };
+    std::vector<Dirty> dirty;                      // cells changed since the last repair
     std::vector<uint32_t> stamp;
     uint32_t stamp_now = 0;
     template<class F> void each_applicable(wchar_t key, int r, int c, F f);
@@ -377,14 +389,13 @@ private:
     void active_rebuild_tree(Active &a);
     Active& active_for(wchar_t key);
     bool fire(wchar_t key, int r, int c, const Grammar2D::Rule &rule, size_t idx,
-              int &score, Grammar2D::Rule *dbgrule, char src);
-    bool step_incremental(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char src);
+              int &score, Grammar2D::Fired *fired, char src);
+    bool step_incremental(wchar_t key, int &score, Grammar2D::Fired *fired, char src);
     int col, row;
     // Cached wrap calculation values
     bool clear_needed;
     int effective_max_row;
     int effective_max_col;
-    std::unordered_map<std::pair<char, char>, int, hash_pair> colors;
 
     // Instrumentation state
     FILE* trace_fp = nullptr;
@@ -397,7 +408,7 @@ private:
         return (static_cast<uint64_t>(static_cast<uint32_t>(lhs)) << 32) | static_cast<uint32_t>(idx);
     }
     void log_apply(int score, char src, wchar_t trig, wchar_t lhs, size_t idx, int ro, int co);
-    // Emit `cellwrite` event for a watched (r,c). Called from apply_impl<false>
+    // Emit `cellwrite` event for a watched (r,c). Called from apply
     // immediately after the screen + memory write completes.
     void log_cellwrite(uint64_t step, int r, int c,
                        wchar_t old_char, wchar_t new_char,

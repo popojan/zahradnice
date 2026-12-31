@@ -377,12 +377,6 @@ struct WhyResult {
     int miss_count;               // # of failing context cells
 };
 
-// Sink used by dry_run_explain: appends to a vector<CellProbe>.
-void why_probe_sink(const CellProbe &p, void *ctx) {
-    auto *v = static_cast<std::vector<CellProbe>*>(ctx);
-    v->push_back(p);
-}
-
 const char *body_token_role(wchar_t body_ch) {
     switch (body_ch) {
         case L'@': return "anchor";
@@ -542,13 +536,11 @@ int cmd_why(int argc, char *argv[]) {
             }
             // Probe at every anchor position.
             for (const auto &[R, C] : places[lhs]) {
-                std::vector<CellProbe> probes;
-                bool all_match = w.dry_run_explain(R - rule.ro, C - rule.co,
-                                                   rule, why_probe_sink, &probes);
+                std::vector<CellProbe> probes = w.explain(R, C, rule);
                 int misses = 0;
                 for (const auto &p : probes) if (!p.matched) ++misses;
                 WhyResult res{&rule, R, C, std::move(probes), misses};
-                if (all_match)         matched.push_back(std::move(res));
+                if (!misses)         matched.push_back(std::move(res));
                 else if (misses <= near_miss_cap) near_miss.push_back(std::move(res));
                 // else drop (miss); --rule mode below still finds it.
             }
@@ -588,9 +580,9 @@ int cmd_why(int argc, char *argv[]) {
         bool any = false;
         for (const auto &[R, C] : places[focus->lhs]) {
             any = true;
-            std::vector<CellProbe> probes;
-            bool ok = w.dry_run_explain(R - focus->ro, C - focus->co,
-                                        *focus, why_probe_sink, &probes);
+            const std::vector<CellProbe> probes = w.explain(R, C, *focus);
+            const bool ok = std::all_of(probes.begin(), probes.end(),
+                                        [](const CellProbe &p) { return p.matched; });
             std::printf("  Anchor '%s' at (%d, %d): %s\n",
                         display_char(focus->lhs).c_str(), R, C,
                         ok ? "WOULD FIRE" : "would not fire");

@@ -1,6 +1,7 @@
 #include "grammar.h"
 #include "wide_io.h"
 #include <map>
+#include <tuple>
 #include <cwchar>
 #include <cstring>
 #include <sys/stat.h>
@@ -371,6 +372,9 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
     if (!rule.empty()) {
         _process(lhs, lhs_lines, rule);
     }
+    // Last, for a rule may come before the #transient that concerns it.
+    for (auto &family : R)
+        for (auto &r : family.second) compile(r);
     // No default starting symbol - programs control their own initialization
 
     // Sound paths are now parsed directly during #sound processing
@@ -585,37 +589,45 @@ void Grammar2D::addRule(const std::wstring &lhs, const std::wstring &rhs, int so
         rule.ctxrep = rule.lhs;
     }
     rule.rep = lhs.length() > 4 ? lhs[4] : L' ';
-    //std::replace(rule.rhs.begin(), rule.rhs.end(), L'@', rule.rep);
     std::replace(rule.rhs.begin(), rule.rhs.end(), L'*', rule.lhs);
+    R[s].push_back(rule);
+}
 
-    // Walk the body exactly as apply_impl<true> does and remember the first
-    // LHS cell that pins an exact character. `@` is the anchor and matches by
-    // construction; `!` is a negative literal, `%` accepts either of two
-    // characters, and `&` with ctx `?` (stored as -1) accepts anything -- none
-    // of those pins a cell, so scanning continues past them. A rule that pins
-    // nothing keeps probe_ch == 0 and is always dry-run.
-    {
-        const bool horiz = rule.cq > rule.co;
-        int br = 0, bc = 0;
-        for (size_t i = 0; i < rule.rhs.size(); ++i, ++bc) {
-            wchar_t ch = rule.rhs[i];
-            if (ch == L'\n') { ++br; bc = -1; continue; }
-            if (ch == L' ') continue;
-            if (horiz) { if (bc >= rule.cm) continue; }
-            else       { if (br >= rule.rm) break; }
-            wchar_t req = ch;
-            if (req == L'@') continue;
-            if (ch == L'&') req = rule.ctx;
-            if (req == L'!' || req == L'%') continue;
-            if (req == static_cast<wchar_t>(-1)) continue;
-            if (req == L' ') req = L'~';
-            rule.probe_ch = req;
-            rule.probe_dr = br - rule.ro;
-            rule.probe_dc = bc - rule.co;
-            break;
+// The drawing, once and for all: which cells to read and which to write, as
+// offsets from the anchor. `@`, `&`, `%`, `~` and the direction of the body
+// mean nothing from here on.
+void Grammar2D::compile(Rule &rule) const {
+    const bool horiz = rule.cq > rule.co;
+    // On the screen a blank is a space, whatever the field calls it.
+    auto blank = [](wchar_t c) { return c == L'~' ? L' ' : c; };
+    std::vector<Read> &reads = rule.reads;
+    reads.assign(1, {0, 0, L'@', rule.lhs, rule.lhs});
+    int br = 0, bc = 0;
+    for (size_t i = 0; i < rule.rhs.size(); ++i, ++bc) {
+        const wchar_t ch = rule.rhs[i];
+        if (ch == L'\n') { ++br; bc = -1; continue; }
+        if (ch == L' ') continue;
+        const int side = horiz ? bc - rule.cm : br - rule.rm;
+        if (side < 0) {
+            if (br == rule.ro && bc == rule.co) continue;
+            wchar_t a = blank(ch), b = a;
+            if (ch == L'@') a = b = rule.lhs;
+            else if (ch == L'&' || ch == L'!') a = b = blank(rule.ctx);
+            else if (ch == L'%') {
+                a = blank(rule.ctx);
+                b = rule.ctxrep == L' ' ? NONE : blank(rule.ctxrep);
+            }
+            reads.push_back({static_cast<short>(br - rule.ro), static_cast<short>(bc - rule.co), ch, a, b});
+        } else if (side > 0) {
+            wchar_t c = ch == L'@' ? rule.rep : ch;
+            if (c == L'&') c = rule.ctxrep;
+            if (c == L' ') continue;
+            rule.writes.push_back({static_cast<short>(br - rule.rq), static_cast<short>(bc - rule.cq),
+                                   blank(c), c == L'$', transient_chars.count(c) > 0});
         }
     }
-    R[s].push_back(rule);
+    auto pin = std::find_if(reads.begin() + 1, reads.end(), [](const Read &r) { return r.exact(); });
+    if (pin != reads.end()) std::rotate(reads.begin() + 1, pin, pin + 1);
 }
 
 Derivation::Derivation(): memory(nullptr), screen_chars(nullptr), clear_needed(true), row(0), col(0) {
@@ -654,15 +666,9 @@ void Derivation::initColors() {
     // Standard 16-colour indices: 0=black, 1=red, …, 7=white. These
     // match both ncurses COLOR_* and ANSI SGR 30+/40+ — backends pick
     // their own translation if they need one.
-    const char N = 8;
-    int colidx = 1;
-    for (char i = 0; i < N; ++i) {
-        for (char j = 0; j < N; ++j) {
-            colors[{i, j}] = colidx;
-            if (display_) display_->register_pair(colidx, i, j);
-            ++colidx;
-        }
-    }
+    if (!display_) return;
+    for (char fore = 0; fore < 8; ++fore)
+        for (char back = 0; back < 8; ++back) display_->register_pair(getColor(fore, back), fore, back);
 }
 
 void Derivation::set_render_offset(int dr, int dc) {
@@ -763,32 +769,6 @@ const std::unordered_set<wchar_t>& Derivation::anchors_for(wchar_t key) {
     return anchor_cache.emplace(key, std::move(a)).first->second;
 }
 
-// The rules that could match at (pr,pc), in plain scan order. Returns a
-// pointer into the index whenever no merge is needed -- copying the list per
-// position costs more than the scan it replaces for small rule families.
-const std::vector<uint32_t>*
-Derivation::candidates(wchar_t anchor, wchar_t key, int pr, int pc) {
-    const RuleIndex &idx = rules_for(anchor, key);
-    const std::vector<uint32_t> *hit = nullptr;
-    if (idx.has_probe) {
-        wchar_t sc = screen_chars[wrap_row(pr + idx.dr) * col + wrap_col(pc + idx.dc)];
-        if (sc == L' ') sc = L'~';
-        auto it = idx.by_char.find(sc);
-        if (it != idx.by_char.end()) hit = &it->second;
-    }
-    if (!hit) return &idx.others;
-    if (idx.others.empty()) return hit;
-    // both ascending: merge so the caller sees the same order a plain scan would
-    cand_.clear();
-    cand_.reserve(hit->size() + idx.others.size());
-    size_t i = 0, j = 0;
-    while (i < hit->size() && j < idx.others.size())
-        cand_.push_back((*hit)[i] < idx.others[j] ? (*hit)[i++] : idx.others[j++]);
-    while (i < hit->size()) cand_.push_back((*hit)[i++]);
-    while (j < idx.others.size()) cand_.push_back(idx.others[j++]);
-    return &cand_;
-}
-
 const Derivation::RuleIndex& Derivation::rules_for(wchar_t anchor, wchar_t key) {
     uint64_t k = (static_cast<uint64_t>(static_cast<uint32_t>(anchor)) << 32)
                | static_cast<uint32_t>(key);
@@ -799,11 +779,12 @@ const Derivation::RuleIndex& Derivation::rules_for(wchar_t anchor, wchar_t key) 
     auto res = g.R.find(anchor);
     if (res != g.R.end()) {
         const auto &rs = res->second;
+        auto pinned = [](const Grammar2D::Rule &r) { return r.reads.size() > 1 && r.reads[1].exact(); };
         // Index on the probe cell most of the family shares.
         std::map<std::pair<int, int>, int> tally;
         for (const auto &r : rs)
-            if ((r.key == key || r.key == L'?') && r.probe_ch)
-                ++tally[{r.probe_dr, r.probe_dc}];
+            if ((r.key == key || r.key == L'?') && pinned(r))
+                ++tally[{r.reads[1].dr, r.reads[1].dc}];
         int best = 0;
         for (const auto &t : tally)
             if (t.second > best) { best = t.second; idx.dr = t.first.first;
@@ -812,9 +793,9 @@ const Derivation::RuleIndex& Derivation::rules_for(wchar_t anchor, wchar_t key) 
         for (size_t i = 0; i < rs.size(); ++i) {
             const auto &r = rs[i];
             if (!(r.key == key || r.key == L'?')) continue;
-            if (idx.has_probe && r.probe_ch
-                && r.probe_dr == idx.dr && r.probe_dc == idx.dc)
-                idx.by_char[r.probe_ch].push_back(static_cast<uint32_t>(i));
+            if (idx.has_probe && pinned(r)
+                && r.reads[1].dr == idx.dr && r.reads[1].dc == idx.dc)
+                idx.by_char[r.reads[1].a].push_back(static_cast<uint32_t>(i));
             else
                 idx.others.push_back(static_cast<uint32_t>(i));
         }
@@ -829,15 +810,21 @@ void Derivation::each_applicable(wchar_t key, int r, int c, F f) {
     if (n == L' ') return;      // a blank is nothing to rewrite
     auto res = g.R.find(n);
     if (res == g.R.end()) return;
-    for (uint32_t ri : *candidates(n, key, r, c)) {
+    // Those the pinned character admits and those it says nothing of, both
+    // ascending, merged into plain scan order.
+    static const std::vector<uint32_t> none;
+    const RuleIndex &idx = rules_for(n, key);
+    const std::vector<uint32_t> *hit = &none;
+    if (idx.has_probe) {
+        auto it = idx.by_char.find(screen_chars[wrap_row(r + idx.dr) * col + wrap_col(c + idx.dc)]);
+        if (it != idx.by_char.end()) hit = &it->second;
+    }
+    for (size_t i = 0, j = 0; i < hit->size() || j < idx.others.size();) {
+        const bool first = j == idx.others.size() || (i < hit->size() && (*hit)[i] < idx.others[j]);
+        const uint32_t ri = first ? (*hit)[i++] : idx.others[j++];
         const auto &rule = res->second[ri];
-        if (rule.probe_ch) {
-            wchar_t sc = screen_chars[wrap_row(r + rule.probe_dr) * col
-                                      + wrap_col(c + rule.probe_dc)];
-            if (sc == L' ') sc = L'~';
-            if (sc != rule.probe_ch) continue;
-        }
-        if (apply_impl<true>(r - rule.ro, c - rule.co, rule)) f(ri, rule);
+        if (stats_fp) ++stats[stats_key(n, ri)].considered;
+        if (matches(r, c, rule)) f(ri, rule);
     }
 }
 
@@ -874,32 +861,38 @@ Derivation::Active& Derivation::active_for(wchar_t key) {
         active_valid = true;
     }
     if (!dirty.empty()) {
-        std::sort(dirty.begin(), dirty.end());
-        dirty.erase(std::unique(dirty.begin(), dirty.end()), dirty.end());
+        // Several writes to a cell are one change, from what it was before them.
+        std::stable_sort(dirty.begin(), dirty.end(),
+                         [](const Dirty &x, const Dirty &y) { return x.cell < y.cell; });
+        dirty.erase(std::unique(dirty.begin(), dirty.end(),
+                                [](const Dirty &x, const Dirty &y) { return x.cell == y.cell; }), dirty.end());
         for (auto &ka : active) {
             Active &a = ka.second;
             if (++stamp_now == 0) { std::fill(stamp.begin(), stamp.end(), 0); stamp_now = 1; }
-            auto touch = [&](int r, int c) {
-                int cell = r * col + c;
-                // Most cells hold nothing this trigger rewrites.
-                const auto ch = static_cast<uint32_t>(screen_chars[cell]);
-                if (!a.count[cell] && ch < a.anchor.size() && !a.anchor[ch]) return;
+            auto touch = [&](int cell) {
                 if (stamp[cell] == stamp_now) return;
                 stamp[cell] = stamp_now;
                 active_refresh(ka.first, a, cell);
             };
-            for (int cell : dirty)
-                for (const auto &o : a.offsets) {
-                    int r = (cell / col - 1 - o.first) % effective_max_row;
-                    int c = (cell % col - o.second) % effective_max_col;
-                    touch((r < 0 ? r + effective_max_row : r) + 1,
-                          c < 0 ? c + effective_max_col : c);
+            for (const Dirty &d : dirty) {
+                const wchar_t is = screen_chars[d.cell];
+                if (is == d.was) continue;
+                if (a.count[d.cell] || a.rewrites(is)) touch(d.cell);
+                const int r = d.cell / col, c = d.cell % col;
+                for (wchar_t ch : {d.was, is}) {
+                    auto it = a.readers.find(ch);
+                    if (it == a.readers.end()) continue;
+                    const Active::Reader *last = nullptr;       // sorted by offset
+                    int cell = 0;
+                    for (const auto &rd : it->second) {
+                        if (!last || rd.dr != last->dr || rd.dc != last->dc)
+                            cell = wrap_row(r - rd.dr) * col + wrap_col(c - rd.dc);
+                        last = &rd;
+                        if (screen_chars[cell] == rd.anchor) touch(cell);
+                    }
                 }
-            // Cells past the last whole #grid tile read wrapped neighbours but
-            // are nobody's wrapped neighbour, so offsets never lead to them.
-            for (int r = 1; r < row; ++r)
-                for (int c = r > effective_max_row ? 0 : effective_max_col; c < col; ++c)
-                    touch(r, c);
+            }
+            for (int cell : a.fringe) touch(cell);
             if (a.updates > (1u << 20)) active_rebuild_tree(a);
         }
         dirty.clear();
@@ -908,17 +901,18 @@ Derivation::Active& Derivation::active_for(wchar_t key) {
     if (it != active.end()) return it->second;
 
     Active &a = active[key];
-    std::set<std::pair<int, int>> offs{{0, 0}};
+    std::set<std::tuple<wchar_t, int, int, wchar_t>> readers;
     for (const auto &rr : g.R)
         for (const auto &rule : rr.second) {
             if (rule.key != key && rule.key != L'?') continue;
-            struct Ctx { const Grammar2D::Rule &rule; std::set<std::pair<int, int>> &offs; } ctx{rule, offs};
-            dry_run_explain(1, 0, rule, [](const CellProbe &p, void *v) {
-                auto *k = static_cast<Ctx*>(v);
-                k->offs.insert({p.body_r - k->rule.ro, p.body_c - k->rule.co});
-            }, &ctx);
+            for (size_t i = 1; i < rule.reads.size(); ++i) {
+                const auto &rd = rule.reads[i];
+                for (wchar_t ch : {rd.a, rd.b})
+                    if (ch != Grammar2D::NONE) readers.insert({ch, rd.dr, rd.dc, rule.lhs});
+            }
         }
-    a.offsets.assign(offs.begin(), offs.end());
+    for (const auto &[ch, dr, dc, anchor] : readers)
+        a.readers[ch].push_back({static_cast<short>(dr), static_cast<short>(dc), anchor});
     a.anchor.assign(0x10000, 0);
     for (wchar_t s : anchors_for(key))
         if (static_cast<uint32_t>(s) < a.anchor.size()) a.anchor[s] = 1;
@@ -926,11 +920,15 @@ Derivation::Active& Derivation::active_for(wchar_t key) {
     a.count.assign(row * col, 0);
     a.tree.assign(row * col + 1, 0.0);
     for (int cell = 0; cell < row * col; ++cell) active_refresh(key, a, cell);
+    // These read wrapped neighbours but are nobody's, and nothing writes there.
+    for (int r = 1; r < row; ++r)
+        for (int c = r > effective_max_row ? 0 : effective_max_col; c < col; ++c)
+            if (a.rewrites(screen_chars[r * col + c])) a.fringe.push_back(r * col + c);
     active_rebuild_tree(a);
     return a;
 }
 
-bool Derivation::step_incremental(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char src) {
+bool Derivation::step_incremental(wchar_t key, int &score, Grammar2D::Fired *fired, char src) {
     Active &a = active_for(key);
     if (a.live == 0) return false;
     const size_t n = a.tree.size() - 1;
@@ -960,13 +958,13 @@ bool Derivation::step_incremental(wchar_t key, int &score, Grammar2D::Rule *dbgr
         cum += rule.weight;
         done = cum >= prob;
     });
-    return fire(key, r, c, *pick, pick_idx, score, dbgrule, src);
+    return fire(key, r, c, *pick, pick_idx, score, fired, src);
 }
 
 bool Derivation::fire(wchar_t key, int r, int c, const Grammar2D::Rule &rule, size_t idx,
-                      int &score, Grammar2D::Rule *dbgrule, char src) {
-    apply_impl<false>(r - rule.rq, c - rule.cq, rule);
-    *dbgrule = rule;
+                      int &score, Grammar2D::Fired *fired, char src) {
+    apply(r, c, rule);
+    *fired = rule;
     score += rule.reward;
     if (stats_fp) ++stats[stats_key(rule.lhs, idx)].applied;
     ++event_step;
@@ -974,102 +972,40 @@ bool Derivation::fire(wchar_t key, int r, int c, const Grammar2D::Rule &rule, si
     return true;
 }
 
-bool Derivation::step_at(wchar_t key, int r, int c, int &score,
-                         Grammar2D::Rule *dbgrule, char src) {
-    if (r < 1 || r >= row || c < 0 || c >= col) return false;
-    const auto [tw, th] = g.tile_of(key);
-    const int r0 = (r - 1) / th * th + 1;
-    const int c0 = c / tw * tw;
+bool Derivation::step_scan(wchar_t key, int r0, int r1, int c0, int c1,
+                           int &score, Grammar2D::Fired *fired, char src) {
     struct Cand { int r, c; uint32_t idx; const Grammar2D::Rule *rule; };
     std::vector<Cand> cands;
     double sumw = 0.0;
-    for (int rr = r0; rr < std::min(r0 + th, row); ++rr)
-        for (int cc = c0; cc < std::min(c0 + tw, col); ++cc)
-            each_applicable(key, rr, cc, [&](uint32_t ri, const Grammar2D::Rule &rule) {
-                cands.push_back({rr, cc, ri, &rule});
+    for (int r = r0; r < std::min(r1, row); ++r)
+        for (int c = c0; c < std::min(c1, col); ++c)
+            each_applicable(key, r, c, [&](uint32_t ri, const Grammar2D::Rule &rule) {
+                if (stats_fp) ++stats[stats_key(rule.lhs, ri)].applicable_locs;
+                cands.push_back({r, c, ri, &rule});
                 sumw += rule.weight;
             });
+    // random() advances only when a rule is selected, which replay relies on.
     if (cands.empty()) return false;
     double prob = static_cast<double>(random()) / RAND_MAX * sumw;
     const Cand *pick = &cands.back();
     double cum = 0.0;
     for (const auto &k : cands)
         if ((cum += k.rule->weight) >= prob) { pick = &k; break; }
-    return fire(key, pick->r, pick->c, *pick->rule, pick->idx, score, dbgrule, src);
+    return fire(key, pick->r, pick->c, *pick->rule, pick->idx, score, fired, src);
 }
 
-bool Derivation::step(wchar_t key, int &score, Grammar2D::Rule *dbgrule, char src) {
-    if (incremental && !stats_fp) return step_incremental(key, score, dbgrule, src);
-    //random nonterminal instance
+bool Derivation::step_at(wchar_t key, int r, int c, int &score,
+                         Grammar2D::Fired *fired, char src) {
+    if (r < 1 || r >= row || c < 0 || c >= col) return false;
+    const auto [tw, th] = g.tile_of(key);
+    const int r0 = (r - 1) / th * th + 1;
+    const int c0 = c / tw * tw;
+    return step_scan(key, r0, r0 + th, c0, c0 + tw, score, fired, src);
+}
 
-    //nonterminal alterable by rules from group key
-    const auto &a = anchors_for(key);
-    //all nonterminal positions
-    std::vector<std::pair<int, int> > xx;
-    for (int r = 1; r < row; ++r)
-        for (int c = 0; c < col; ++c) {
-            const wchar_t ch = screen_chars[r * col + c];
-            if (ch != L' ' && a.find(ch) != a.end()) xx.push_back({r, c});
-        }
-
-    if (xx.size() <= 0)
-        return false;
-    struct abc {
-        wchar_t a;
-        std::vector<std::pair<int, int> >::difference_type b;
-        std::vector<Grammar2D::Rule>::difference_type c;
-    };
-    std::vector<abc> nr;
-    double sumw = 0.0;
-    auto prob = -1.0;
-    //find all applicable rules and their weights
-    for (auto nit = xx.begin(); nit != xx.end(); ++nit) {
-        const wchar_t n = screen_chars[nit->first * col + nit->second];
-        auto res = g.R.find(n);
-        if (res != g.R.end()) {
-            //random rule
-            auto &rs = res->second;
-            for (uint32_t ri : *candidates(n, key, nit->first, nit->second)) {
-                const auto &rule = rs[ri];
-                if (rule.probe_ch) {
-                    wchar_t sc = screen_chars[wrap_row(nit->first + rule.probe_dr) * col
-                                              + wrap_col(nit->second + rule.probe_dc)];
-                    if (sc == L' ') sc = L'~';
-                    if (sc != rule.probe_ch) continue;
-                }
-                if (stats_fp) ++stats[stats_key(n, ri)].considered;
-                bool app = apply_impl<true>(nit->first - rule.ro, nit->second - rule.co, rule);
-                if (app) {
-                    if (stats_fp) ++stats[stats_key(n, ri)].applicable_locs;
-                    sumw += rule.weight;
-                    nr.push_back({n, nit - xx.begin(),
-                                  static_cast<std::vector<Grammar2D::Rule>::difference_type>(ri)});
-                }
-            }
-        }
-    }
-    if (nr.empty()) return false;
-    //select a random applicable rule (random() advances only when a rule will be selected,
-    //so RNG state evolves only with successful steps — required for deterministic replay)
-    prob = static_cast<double>(random()) / RAND_MAX * sumw;
-    sumw = 0.0;
-    for (auto nit = nr.begin(); nit != nr.end(); ++nit) {
-        auto &rule = g.R.find(nit->a)->second[nit->c];
-        sumw += rule.weight;
-        if (sumw >= prob) {
-            auto &rc = xx[nit->b];
-            bool applied = apply_impl<false>(rc.first - rule.rq, rc.second - rule.cq, rule);
-            if (applied) {
-                *dbgrule = rule;
-                score += rule.reward;
-                if (stats_fp) ++stats[stats_key(nit->a, nit->c)].applied;
-                ++event_step;
-                if (trace_fp) log_apply(score, src, key, nit->a, nit->c, rc.first, rc.second);
-                return true;
-            }
-        }
-    }
-    return false;
+bool Derivation::step(wchar_t key, int &score, Grammar2D::Fired *fired, char src) {
+    if (incremental && !stats_fp) return step_incremental(key, score, fired, src);
+    return step_scan(key, 1, row, 0, col, score, fired, src);
 }
 
 void Derivation::restart() {
@@ -1084,130 +1020,51 @@ void Derivation::restart() {
     }
 }
 
-template<bool DryRun>
-bool Derivation::apply_impl(int ro, int co, const Grammar2D::Rule &rule,
-                            ProbeSink probe_sink, void* probe_ctx) {
-    int r = ro;
-    int c = co;
-
-    bool horiz = rule.cq > rule.co;
-    const size_t rhs_length = rule.rhs.length();
-    bool all_matched = true;
-    int body_r = 0, body_c = 0;
-
-    for (size_t i = 0; i < rhs_length; ++i, ++c, ++body_c) {
-        wchar_t ch = rule.rhs[i];
-        if (ch == L'\n') {
-            ++r;
-            c = co - 1;
-            ++body_r;
-            body_c = -1;
-            continue;
-        }
-        if (ch == L' ')
-            continue;
-
-        if constexpr (DryRun) {
-            if (horiz) {
-                if (c - co >= rule.cm) // @ LHS @ >>RHS<<
-                    continue;
-            } else {
-                if (r - ro >= rule.rm)
-                    break;
-            }
-        } else {
-            if (rule.cq > rule.co && c - co <= rule.cm) // @ LHS @ >>RHS<<
-                continue;
-            if (rule.cq <= rule.co && r - ro <= rule.rm)
-                continue;
-        }
-
-        // Wrap coordinates cyclically for toroidal screen
-        int wrapped_r = wrap_row(r);
-        int wrapped_c = wrap_col(c);
-
-        if constexpr (DryRun) {
-            wchar_t req = ch;
-            wchar_t ctx = screen_chars[wrapped_r * col + wrapped_c];
-            if (ctx == L' ') ctx = L'~';
-            if (req == L'@') req = rule.lhs;
-            if (ch == L'&') req = rule.ctx;
-            if (req == L' ') req = L'~';
-            bool mismatch =
-                (req != L'!' && req != L'%' && req != ctx)
-                || (req == L'!' && ctx == rule.ctx)
-                || (ch == L'%' && ctx != rule.ctxrep && ctx != rule.ctx);
-            if (probe_sink) {
-                CellProbe p{body_r, body_c, wrapped_r, wrapped_c,
-                            ch, req, ctx, !mismatch};
-                probe_sink(p, probe_ctx);
-                if (mismatch) all_matched = false;
-                continue;
-            }
-            if (mismatch) return false;
-        } else {
-            G saved = {L' ', 7, 8, 0, 0};
-            wchar_t rep = ch;
-            if (rep == L'@') rep = rule.rep;
-            if (rep == L'&') rep = rule.ctxrep;
-            // memory.c is preserved (overlay) only for chars explicitly declared
-            // transient via #transient. Default: every write updates memory.c —
-            // including non-terminals, fixing bugs where stacked structural
-            // markers (e.g. tetris X) couldn't be restored by `$`.
-            bool isTransient = g.transient_chars.find(rep) != g.transient_chars.end();
-            if (rep != L' ') {
-                if (rep == L'~') rep = L' ';
-                char back = rule.back;
-                int back_attrs = rule.back_attrs;
-                if (rule.back > 7) {
-                    back = memory[col * wrapped_r + wrapped_c].back;
-                    back_attrs = memory[col * wrapped_r + wrapped_c].back_attrs;
-                }
-                G d = {rep, rule.fore, back, rule.fore_attrs, back_attrs};
-                if (rep == L'$') d = memory[col * wrapped_r + wrapped_c];
-                if (d.c == -1) d = {L' ', rule.fore, back, rule.fore_attrs, back_attrs};
-                int cidx = getColor(d.fore, d.back);
-                {
-                    int combined_attrs = d.fore_attrs | d.back_attrs;
-
-                    {
-                        // Capture pre-write state for watch logging (only if needed).
-                        bool watched = trace_fp && !watch_cells.empty()
-                                     && watch_cells.count({wrapped_r, wrapped_c}) > 0;
-                        wchar_t old_screen = watched ? screen_chars[wrapped_r * col + wrapped_c] : 0;
-                        wchar_t old_memc   = watched ? memory[col * wrapped_r + wrapped_c].c : 0;
-
-                        if (display_) display_->put(wrapped_r, wrapped_c, d.c, cidx, combined_attrs);
-                        screen_chars[wrapped_r * col + wrapped_c] = d.c;
-                        ink[wrapped_r * col + wrapped_c] = {static_cast<short>(cidx),
-                                                            static_cast<short>(combined_attrs)};
-
-                        if (!isTransient) {
-                            saved = d;
-                        } else {
-                            saved = memory[col * wrapped_r + wrapped_c];
-                            saved.back = d.back;
-                            saved.back_attrs = d.back_attrs;
-                        }
-                        memory[col * wrapped_r + wrapped_c] = saved;
-
-                        if (watched) {
-                            log_cellwrite(event_step + 1, wrapped_r, wrapped_c,
-                                          old_screen, d.c, isTransient,
-                                          old_memc, saved.c, rule.lhsa.c_str());
-                        }
-                    }
-                }
-                if (active_valid) dirty.push_back(wrapped_r * col + wrapped_c);
-            }
-        }
-    }
-    return all_matched;
+bool Derivation::matches(int r, int c, const Grammar2D::Rule &rule) const {
+    auto holds = [&](const Grammar2D::Read &rd) {
+        return rd.matches(screen_chars[wrap_row(r + rd.dr) * col + wrap_col(c + rd.dc)]);
+    };
+    for (size_t i = 1; i < rule.reads.size(); ++i)
+        if (!holds(rule.reads[i])) return false;
+    // The anchor too: past the last whole #grid tile it is read off the wrapped field.
+    return holds(rule.reads[0]);
 }
 
-bool Derivation::dry_run_explain(int ro, int co, const Grammar2D::Rule &rule,
-                                 ProbeSink sink, void* ctx) {
-    return apply_impl<true>(ro, co, rule, sink, ctx);
+std::vector<CellProbe> Derivation::explain(int r, int c, const Grammar2D::Rule &rule) const {
+    std::vector<CellProbe> probes;
+    auto shown = [](wchar_t ch) { return ch == L' ' ? L'~' : ch; };
+    for (const auto &rd : rule.reads) {
+        const int sr = wrap_row(r + rd.dr), sc = wrap_col(c + rd.dc);
+        const wchar_t ch = screen_chars[sr * col + sc];
+        const bool open = rd.token == L'!' || rd.token == L'%';
+        probes.push_back({rd.dr + rule.ro, rd.dc + rule.co, sr, sc, rd.token,
+                          open ? rd.token : shown(rd.a), shown(ch), rd.matches(ch)});
+    }
+    return probes;
+}
+
+void Derivation::apply(int r, int c, const Grammar2D::Rule &rule) {
+    for (const auto &w : rule.writes) {
+        const int wr = wrap_row(r + w.dr), wc = wrap_col(c + w.dc), cell = wr * col + wc;
+        G &mem = memory[cell];
+        G d = {w.c, rule.fore, rule.back, rule.fore_attrs, rule.back_attrs};
+        if (w.restore) d = mem;
+        else if (rule.back > 7) { d.back = mem.back; d.back_attrs = mem.back_attrs; }
+
+        const wchar_t old_screen = screen_chars[cell], old_memc = mem.c;
+        const int pair = getColor(d.fore, d.back), attrs = d.fore_attrs | d.back_attrs;
+        if (display_) display_->put(wr, wc, d.c, pair, attrs);
+        screen_chars[cell] = d.c;
+        ink[cell] = {static_cast<short>(pair), static_cast<short>(attrs)};
+        // A transient character leaves what is underneath, but for the paper.
+        if (!w.transient) mem = d;
+        else { mem.back = d.back; mem.back_attrs = d.back_attrs; }
+
+        if (trace_fp && !watch_cells.empty() && watch_cells.count({wr, wc}))
+            log_cellwrite(event_step + 1, wr, wc, old_screen, d.c, w.transient,
+                          old_memc, mem.c, rule.lhsa.c_str());
+        if (active_valid && d.c != old_screen) dirty.push_back({cell, old_screen});
+    }
 }
 
 Derivation::G Derivation::shown(int cell) const {
@@ -1228,19 +1085,15 @@ void Derivation::paint(int cell, const G &top, const G &under) {
 }
 
 int Derivation::getColor(char fore, char back) {
-    auto cit = colors.find({fore, back});
-    if (cit != colors.end())
-        return cit->second;
-    return -1;
+    const bool known = fore >= 0 && fore < 8 && back >= 0 && back < 8;
+    return known ? fore * 8 + back + 1 : -1;
 }
-
-// --- Instrumentation ---
 
 bool Derivation::apply_recorded(wchar_t lhs, size_t idx, int ro, int co) {
     auto it = g.R.find(lhs);
     if (it == g.R.end() || idx >= it->second.size()) return false;
-    const auto &rule = it->second[idx];
-    return apply_impl<false>(ro - rule.rq, co - rule.cq, rule);
+    apply(ro, co, it->second[idx]);
+    return true;
 }
 
 void Derivation::log_apply(int score, char src, wchar_t trig, wchar_t lhs, size_t idx, int ro, int co) {

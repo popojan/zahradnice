@@ -205,7 +205,7 @@ int run_headless_input(const HeadlessOptions& given) {
         return true;
     };
     // Said at once, and no reason to leave the loop as other actions are.
-    auto say = [&](const Grammar2D& g, Grammar2D::Rule& rule) {
+    auto say = [&](const Grammar2D& g, Grammar2D::Fired& rule) {
         if (!rule.engine_action || !print_text(g.getEngineAction(rule.sound), text)) return;
         std::fwrite(text.data(), 1, text.size(), out.get());
         rule.engine_action = false;
@@ -259,7 +259,7 @@ int run_headless_input(const HeadlessOptions& given) {
         came_from.clear();
         resuming = false;
 
-        Grammar2D::Rule rule = {};
+        Grammar2D::Fired rule = {};
         rule.lhsa = last_lhsa;
 
         clocks.clear();

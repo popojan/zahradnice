@@ -120,23 +120,25 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 
 **Derivation class (`grammar.h:90-129`):**
 - `memory` - Array for local state storage used by advanced programs
-- `screen_chars` - Flat `wchar_t` array indexed by `r*col + c`, the displayed character at every cell, and the only list of symbols there is: anchors are found in it (a blank is never one), and `apply_impl` reads it for every context-match. The architectural reason rule matching is fast: every dry-run match becomes an O(1) array index instead of a curses round-trip. The cost that dominates is the *match* phase, not the post-match one: before the rule index below they dry-ran every rule of a family at every anchor on screen — measured at 8018 dry-runs per applied rule for `programs/math/primes/06-umeo.cfg`.
+- `screen_chars` - Flat `wchar_t` array indexed by `r*col + c`, the displayed character at every cell, and the only
+  list of symbols there is: anchors are found in it (a blank is never one), and every match reads it.
+- A body is a drawing only until it is loaded: `Grammar2D::compile` turns it into `reads` and `writes`, offsets from the
+  anchor. `@ & % ~ *`, both directions and field 6 mean nothing after that; new body syntax belongs there, not in the matcher.
 - Incremental matching (`step_incremental`, `active_for`): the applicable set per trigger is kept between steps and
-  repaired only around written cells; a Fenwick tree over cell weights makes the draw logarithmic. Trace-identical to the
+  repaired only where a write matters: a cell that went from x to y concerns only rules that name x or y at that offset
+  (`Active::readers`). A Fenwick tree over cell weights makes the draw logarithmic. Trace-identical to the
   scan (`tests/matcher.py`). The scan survives only as `zahradnice-headless --scan` and for `--stats`.
 - Placed triggers: `step_at(key, r, c)` is one step restricted to the anchors of a `#grid` tile; `#mouse` events and
   headless `@R,C;` use it, traced with src `m`. The curses loop draws in 16 ms frames (`frame_due`), not per step.
 - Rule matching is indexed, in `Derivation`:
   - `anchors_for(key)` caches which characters a trigger can rewrite (it used to be rebuilt from every rule on every step).
-  - Each `Rule` carries a **probe**: the first LHS cell that pins an exact character, as an offset from the anchor.
-    A bare `@@@` body, or one whose cells are all `!` / `%` / any-ctx, pins nothing (`probe_ch == 0`) and is always tried.
-  - `rules_for(anchor, key)` buckets a family by the character its probe pins, keeping rules that pin a different cell
-    (or nothing) in `others`. Both lists are ascending and are merged, so candidates arrive in plain scan order —
-    the derivation is byte-identical to the unindexed scan for a given seed. Measured 4–11x fewer dry-runs, 1.03–2.5x wall clock.
+  - `reads[1]` pins an exact character if any cell of the rule does. `rules_for(anchor, key)` buckets a family by it,
+    keeping rules that pin a different cell (or nothing) in `others`. Both lists are ascending and are merged, so
+    candidates arrive in plain scan order.
 - `src/picture.cpp`: `--save` / `--from`, a derivation as an ANSI picture. The screen, what `$` would restore, and the
   program's name are the whole state; anything new that a rule can feel has to be in it (`tests/picture.py`).
-- One rule per step, always. Multi-rule steps were removed (slower after incremental matching, and they shifted the
-  dynamics); `#threads 1` / `--threads 1` are still accepted, other counts are errors. Tag `nights-1.0` has the old engine.
+- One rule per step, always. Multi-rule steps (`#threads`) were removed: slower after incremental matching, and they
+  shifted the dynamics. Tag `nights-1.0` has the old engine.
 - Grid-based 2D transformation system with color support
 
 ## Special Files
