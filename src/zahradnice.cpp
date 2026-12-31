@@ -337,7 +337,6 @@ static int run_replay(const std::string &replay_path, int delay_ms,
 
     // Parse header: "# zahradnice-trace vN", "# seed=N", "# screen=R,C"
     int rec_seed = 1, rec_rows = 24, rec_cols = 80, trace_version = 0;
-    int rec_threads = 1;
     zg::Picture picture;        // where the run began, if not from its seeds
     bool resuming = false;
     char line[8192];
@@ -350,7 +349,6 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         int v, r, c;
         if (std::sscanf(line, "# zahradnice-trace v%d", &v) == 1) trace_version = v;
         else if (std::sscanf(line, "# seed=%d", &v) == 1) rec_seed = v;
-        else if (std::sscanf(line, "# threads=%d", &v) == 1) rec_threads = v;
         else if (std::sscanf(line, "# screen=%d,%d", &r, &c) == 2) {
             rec_rows = r; rec_cols = c;
         } else if (std::strncmp(line, "# from=", 7) == 0) {
@@ -361,11 +359,8 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         }
         after_header = std::ftell(f);
     }
-    // v3 differs only in recording a thread count and a batch column; its
-    // single-threaded traces mean the same as v4.
-    if ((trace_version != 3 && trace_version != 4) || rec_threads != 1) {
-        std::cerr << "Cannot replay a v" << trace_version << " trace with threads="
-                  << rec_threads << "; this build reads v4, and v3 at one thread." << std::endl;
+    if (trace_version != 4) {
+        std::cerr << "Cannot replay a v" << trace_version << " trace; this build reads v4." << std::endl;
         std::fclose(f);
         return 1;
     }
@@ -414,7 +409,7 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         trace_out_fp = std::fopen(trace_out_path.c_str(), "w");
         if (trace_out_fp) {
             std::setvbuf(trace_out_fp, nullptr, _IOLBF, 0);
-            fprintf(trace_out_fp, "# zahradnice-trace v3\n");
+            fprintf(trace_out_fp, "# zahradnice-trace v4\n");
             fprintf(trace_out_fp, "# seed=%d\n", rec_seed);
             fprintf(trace_out_fp, "# screen=%d,%d\n", rec_rows, rec_cols);
             w.set_trace_file(trace_out_fp);

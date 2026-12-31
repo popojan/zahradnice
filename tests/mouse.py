@@ -24,7 +24,7 @@ from ptyharness import Child
 
 HEADLESS = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else './zahradnice-headless')
 CURSES = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else './zahradnice')
-FIELD = "#threads 1\n#mouse left b\n#mouse drag b\n%s^\n^.**\n"
+FIELD = "#mouse left b\n#mouse drag b\n%s^\n^.**\n"
 BRUSH = "==.bA20   0 3\n@@@\n==.bB20   0 1\n@@@\n"
 failed = 0
 
@@ -74,7 +74,7 @@ with tempfile.TemporaryDirectory() as d:
     check('replays', r.returncode == 0 and 'diverged' not in r.stderr
           and r.stdout.split('\n')[1:9] == p.stdout.split('\n')[1:9], r.stderr + r.stdout)
 
-    got = headless("#threads 1\n^\n^.cc\n==.@A20\n@@@\n", '@')[1]
+    got = headless("^\n^.cc\n==.@A20\n@@@\n", '@')[1]
     check('at-sign-stays-a-key', len(got) == 1 and got[0][0] == 'k', got)
     p, _ = headless(FIELD % '' + BRUSH, '@4;b')
     check('bad-position-is-an-error', p.returncode != 0, p.returncode)
@@ -126,7 +126,7 @@ with tempfile.TemporaryDirectory() as d:
     # g starts a chain of immediate rewrites in one cell; 1..8 are never settled
     chain = ''.join('==%sT%s20\n@@@\n' % p for p in zip('12345678', '23456789'))
     with open(prog, 'w') as f:
-        f.write('#! frames\n#threads 1\n#timing T 0\n^\n^Scc\n==Sg120\n@@@\n==9gS20\n@@@\n' + chain)
+        f.write('#! frames\n#timing T 0\n^\n^Scc\n==Sg120\n@@@\n==9gS20\n@@@\n' + chain)
 
     class Recorder(Child):
         def _drain(self):

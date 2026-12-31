@@ -109,7 +109,7 @@ The wrapper is a normal program: it has its own `#!` caption, runs standalone, a
 
 **Where substitution happens** — only three places:
 
-- a directive's arguments (`#timing`, `#threads`, `#include`, …);
+- a directive's arguments (`#timing`, `#include`, …);
 - a starting symbol, `^{NAME}ur`;
 - a rule header's score/weight tail, i.e. from column 10 on.
 
@@ -246,10 +246,6 @@ This is what moving sprites need. A non-terminal walking across scenery must be 
 
 - The effective screen area used for wrapping: `(col / width) * width` columns by `((row - 1) / height) * height` rows.
 - Initial-symbol placement when the position char is one of the uppercase variants `L`/`C`/`R`/`X` (grid-aligned).
-
-### Threads
-
-`#threads 1` is accepted and says what always holds: one rule per step. Any other count is an error — several rules per step used to be possible, and changed the dynamics (`experiments/convergence/results.md`); the tag `nights-1.0` still has it.
 
 ## Initial symbols
 

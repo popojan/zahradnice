@@ -108,7 +108,6 @@ L += [
     "# law (p, leaves fossils). Plankton motes drop food pellets.",
     "#help Petri | wasd+cross acts right of it: x=smite f=feed"
     " 1234=plant | o/p=wound r=restart q=back",
-    "#threads 1",
     "#grid 2 1",
     "#transient +",
     "#timing i 0",

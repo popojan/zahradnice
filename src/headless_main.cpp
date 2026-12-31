@@ -67,14 +67,6 @@ int main(int argc, char* argv[]) {
         else if (a == "--seed")        { if (!need(i)) return 1; opts.seed = std::atoi(argv[++i]); }
         else if (a == "--reseed-after") { if (!need(i)) return 1; opts.reseed_after = std::strtoull(argv[++i], nullptr, 10); }
         else if (a == "--max-steps")   { if (!need(i)) return 1; opts.max_steps = std::strtoull(argv[++i], nullptr, 10); }
-        else if (a == "--threads")     {
-            // Accepted for the scripts that say 1; anything else meant other dynamics.
-            if (!need(i)) return 1;
-            if (std::atoi(argv[++i]) != 1) {
-                std::cerr << "--threads other than 1 is gone; the tag nights-1.0 still has it\n";
-                return 1;
-            }
-        }
         else if (a == "--from")        { if (!need(i)) return 1; opts.from_path = argv[++i]; }
         else if (a == "--save")        { if (!need(i)) return 1; opts.save_path = argv[++i]; }
         else if (a == "--dump-screen") { if (!need(i)) return 1; opts.dump_path = argv[++i]; }

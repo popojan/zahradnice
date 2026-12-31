@@ -101,14 +101,12 @@ write("lri-rules.cfg", lri)
 write("agent-null.cfg", [
     "#! agent-null  reward={score} steps={steps}",
     "#help random baseline: environment only | a/b season | q quit",
-    "#threads 1",
     "#include env-core.cfg",
 ])
 
 write("agent-lri.cfg", [
     "#! agent-lri  reward={score} steps={steps}",
     "#help reward-inaction automaton | a/b season | q quit",
-    "#threads 1",
     "#include env-core.cfg",
     "#include lri-rules.cfg",
 ])
@@ -116,7 +114,6 @@ write("agent-lri.cfg", [
 lrp = [
     "#! agent-lrp  reward={score} steps={steps}",
     "#help reward-penalty automaton (MENACE confiscation) | q quit",
-    "#threads 1",
     "#include env-core.cfg",
     "#include lri-rules.cfg",
     "# confiscation: a failed advised attempt eats its adviser",

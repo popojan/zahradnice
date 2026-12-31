@@ -203,7 +203,7 @@ with tempfile.TemporaryDirectory() as d:
 with tempfile.TemporaryDirectory() as d:
     # A zero weight switches a rule off -- also when no other rule applies,
     # which a merely tiny weight does not.
-    off = write(d, "off.cfg", "#threads 1\n#parameter W 0\n^\n^xcc\n==xTy20   0 {W}\n@@@\n")
+    off = write(d, "off.cfg", "#parameter W 0\n^\n^xcc\n==xTy20   0 {W}\n@@@\n")
     check("zero-weight-never-fires", "apply\t" not in run(off)[3])
     check("zero-weight-can-be-overridden", "apply\t" in run(off, "--param", "W=1")[3])
 

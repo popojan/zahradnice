@@ -143,7 +143,6 @@ elif not NOTES:
     out.append("# the head deals random bits, rows decide as bits arrive, tokens sum in registers, the readout answers,")
     out.append("# a rule reads the label off the input row and teaches, and the next sample is dealt. Everything is rewriting.")
     out.append("#help o x=bits  X=wanted  ▪▫■=true false seen  ¹₁=votes yes no  below: yes no rows  q back")
-    out.append("#threads 1")
     out.append("#timing T %d" % MS)
     out.append("#control q return ../index.cfg")
     out.append("^")                                                      # clear: the screen of the menu carries over

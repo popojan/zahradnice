@@ -79,9 +79,7 @@ Columns are tab-separated. Apply lines:
   status bar shows for "last applied rule"); makes each line
   self-readable without consulting the stats file
 
-Trace format is versioned in the header; replay reads v4, and v3 where that
-was recorded at one thread (v3 carried `# threads=N` and a trailing `batch`
-column, from when a step could apply several rules).
+Trace format is versioned in the header; replay reads v4.
 
 The `(lhs, idx)` pair uniquely identifies a rule within the currently-loaded
 program. The preceding `program_load` line tells you which program owns
@@ -103,8 +101,8 @@ explosions and lottery-loser rules at a glance.
 - **applied** — times this rule actually fired and committed
 - **applicable_locs** — total dry-run successes (sum across all positions
   per call)
-- **considered** — total dry-run evaluations (rule was eligible for the
-  trigger key)
+- **considered** — total match attempts (rule was eligible for the trigger key,
+  and the character the index looks at did not rule it out)
 - **reward, rule_key, lhs, idx, ctx, ctxrep** — header fields of the rule
 - **src_line** — line number in the source `.cfg` (jump straight to it
   in your editor)

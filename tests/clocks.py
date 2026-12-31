@@ -19,8 +19,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ptyharness import Child
 
-PROG = """#threads 1
-#timing a 100
+PROG = """#timing a 100
 #timing T 1
 #timing l 250
 ^

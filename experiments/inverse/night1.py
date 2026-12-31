@@ -64,7 +64,7 @@ def probe_init(workdir, geom):
     """Initial screen for ^Acc at this geometry, from the engine itself
     (input 'z' triggers nothing -> dump = initial state)."""
     cfg = workdir / f"probe_{geom[0]}x{geom[1]}.cfg"
-    cfg.write_text("#!probe\n#threads 1\n^Acc\n==ATB\n@@@\n")
+    cfg.write_text("#!probe\n^Acc\n==ATB\n@@@\n")
     dump = workdir / f"probe_{geom[0]}x{geom[1]}.txt"
     run_engine(cfg, geom, seed=1, inp="z", trace=None, dump=dump)
     return tuple(analyzers.parse_dump(dump, *geom))

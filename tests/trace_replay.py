@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""A trace replays to the run it recorded, whichever front end wrote it, and a
-trace or program from the days of several rules per step is refused by name.
+"""A trace replays to the run it recorded, whichever front end wrote it, and one
+in an older format is refused.
 
 usage: tests/trace_replay.py [path-to-zahradnice-headless] [path-to-zahradnice]
 """
@@ -16,7 +16,7 @@ from ptyharness import Child, screenshot
 
 HEADLESS = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "./zahradnice-headless")
 CURSES = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else "./zahradnice")
-PROG = ("#! t s={steps}\n#threads 1\n#timing T 5\n^\n^.**\n"
+PROG = ("#! t s={steps}\n#timing T 5\n^\n^.**\n"
         "==.Ta20   1 1\n@@@\n==.Tb20   -1 1\n@@@\n==ag.20   3 1\n@@@\n")
 failed = 0
 
@@ -57,9 +57,9 @@ with tempfile.TemporaryDirectory() as d:
 
     old = os.path.join(d, "old.trace")
     with open(old, "w") as f:
-        f.write(open(trace).read().replace("-trace v4", "-trace v3\n# threads=4"))
+        f.write(open(trace).read().replace("-trace v4", "-trace v3"))
     rc, _, err = replay(old)
-    check("multi-rule-trace-refused", rc == 1 and "threads=4" in err, err)
+    check("older-trace-refused", rc == 1 and "v3" in err, err)
 
     shots = os.path.join(d, "shots")          # screenshot() empties its folder
     os.mkdir(shots)
@@ -75,11 +75,4 @@ with tempfile.TemporaryDirectory() as d:
     rc, got, err = replay(trace)
     check("live-recording-replays", rc == 0 and shot is not None
           and [l.rstrip() for l in got.split("\n")[1:10]] == shot[1:10], err or shot)
-
-    with open(cfg, "w") as f:
-        f.write(PROG.replace("#threads 1", "#threads 4"))
-    rc, _, err = run([HEADLESS, cfg, "--input", "T"])
-    check("threads-directive-refused", rc == 1 and "nights-1.0" in err, err)
-    rc, _, err = run([HEADLESS, cfg, "--threads", "4", "--input", "T"])
-    check("threads-option-refused", rc == 1 and "nights-1.0" in err, err)
 sys.exit(1 if failed else 0)

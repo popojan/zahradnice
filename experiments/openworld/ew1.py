@@ -65,7 +65,7 @@ def protocol(cad):
 
 def build_f3(g):
     """Authored-channel control: F3 inheritance emission, uniform."""
-    lines = ["#!ew1f3 {steps}", "#threads 1", "^Auc", f"^{g}l*"]
+    lines = ["#!ew1f3 {steps}", "^Auc", f"^{g}l*"]
     emis = []
     for r in ALLELES[g]:
         lines += [gen_gated.inherit_head(r, g),
@@ -108,7 +108,7 @@ def run_engine(cfg, seed, inp, trace, dump):
 
 def probe_init(workdir, tag, init_block):
     cfg = workdir / f"probe_{tag}.cfg"
-    cfg.write_text(f"#!probe\n#threads 1\n{init_block}\n==zzz\n@@@\n")
+    cfg.write_text(f"#!probe\n{init_block}\n==zzz\n@@@\n")
     dump = workdir / f"probe_{tag}.txt"
     run_engine(cfg, 1, "q", workdir / "probe.trace", dump)
     return tuple(analyzers.parse_dump(dump, ROWS, RING))

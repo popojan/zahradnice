@@ -322,16 +322,6 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
                         } else if (keyword == L"help") {
                             // #help Help text for status line
                             help_text = args;
-                        } else if (keyword == L"threads") {
-                            // Several rules per step used to be possible and
-                            // changed the dynamics; a program asking for that
-                            // must not quietly run as something else.
-                            if (std::wcstol(args.c_str(), nullptr, 10) != 1) {
-                                load_error = fname + ": #threads other than 1 is gone; "
-                                             "the tag nights-1.0 still has it";
-                                std::cerr << load_error << std::endl;
-                                return false;
-                            }
                         } else if (keyword == L"transient") {
                             // #transient <chars> - chars that don't update memory.c on write
                             // (overlay semantic; required by moving-particle / cursor patterns).
