@@ -18,16 +18,14 @@ HEADERS = -nostdinc -isystem include -isystem /usr/include/c++/$(GCC) -isystem /
 CXXFLAGS = $(TARGET) $(HEADERS) -std=c++20 -fno-exceptions -fno-rtti -fno-threadsafe-statics -D_GNU_SOURCE
 LINK = ld.lld -m i386pep --subsystem=efi_application -e efi_main --gc-sections -s --disable-auto-import
 
+# The one path that firmware tries on a stick it knows nothing about.
 BOOT = build/esp/EFI/BOOT/BOOTX64.EFI
 ENGINE = grammar picture display_headless status headless_runner
 RUNTIME = build/start.o build/libc.o build/libcxx.o
 
-all: $(BOOT) files
-
-# The one path that firmware tries on a stick it knows nothing about.
-$(BOOT): build/zahradnice.efi
-	@mkdir -p $(@D)
-	cp $< $@
+all: build/zahradnice.efi files
+	@mkdir -p $(dir $(BOOT))
+	cp $< $(BOOT)
 
 build/zahradnice.efi: $(RUNTIME) build/terminal.o $(ENGINE:%=build/src/%.o) build/src/cells.o build/src/sample.o build/src/zahradnice.o
 	$(LINK) -o $@ $^

@@ -64,4 +64,11 @@ So the engine compiles against glibc's and libstdc++'s own headers, unchanged bu
 
 **Missing.** Mouse, sound, a Czech keyboard, compressed programs.
 
-**Next.** The stick on the Gigabyte. Then the editor.
+**What the Gigabyte offers.** `hello` says: UEFI 2.3 by American Megatrends, framebuffer in 640x480, 800x600 and 1024x768, the last in use. That makes 128 columns by 48 rows. Version 2.3 is one step older than Secure Boot, which came with 2.3.1.
+
+**Not zahradnice yet.** What was on the stick was `hello` still: after `make hello`, `make` took the copy in place for the newer one. It copies always now. Two more found on the way:
+
+- A stick mounted with `iocharset=ascii`, the default of `mount` here, refuses names beyond ASCII, so `žluťoučký kůň.txt` is `kun.txt` now.
+- Without its programs the system left with a message that was cleared at once. Now it stays until a key, or ten seconds.
+
+**Next.** Zahradnice itself on the Gigabyte. Then the editor.

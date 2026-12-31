@@ -399,6 +399,7 @@ int setvbuf(FILE *__restrict, char *__restrict, int, size_t) noexcept { return 0
 
 size_t fwrite(const void *__restrict from, size_t size, size_t n, FILE *__restrict f) {
     Open *o = of(f);
+    if (o == &err_console) o->data.append(static_cast<const char *>(from), size * n);
     if (o->console) say(std::string(static_cast<const char *>(from), size * n).c_str());
     else o->data.append(static_cast<const char *>(from), size * n);
     return n;
@@ -654,6 +655,8 @@ void abort() noexcept {
 void exit(int) noexcept { abort(); }
 
 } // extern "C"
+
+const char *complaint() { return err_console.data.c_str(); }
 
 void release_memory() {
     while (regions) {

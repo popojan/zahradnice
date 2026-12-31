@@ -65,6 +65,12 @@ extern "C" efi_status efi_main(efi_handle image, efi_system *system) {
         for (auto &w : words) argv.push_back(w.data());
         argv.push_back(nullptr);
         result = on_stack(static_cast<int>(argv.size()) - 1, argv.data(), stack + STACK);
+        if (result) {                   // the screen was cleared on the way out
+            say(complaint());
+            say("A key, or ten seconds.\n");
+            efi_key key;
+            for (int i = 0; i < 100 && EFI_ERROR(system->in->read_key(system->in, &key)); ++i) system->boot->stall(100000);
+        }
     }
     system->boot->free_pages(stack, STACK / 4096);
     if (root) root->close(root);
