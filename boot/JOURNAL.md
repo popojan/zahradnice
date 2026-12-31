@@ -27,3 +27,5 @@ Newest last. What was tried, what came out, what was decided and why.
 - On the serial line ESC arrives late, for it might be the beginning of an arrow.
 
 **Next.** Fill in stage 0, then a real PC, another one than the Latitude, whose firmware setup is not to be touched. Its sound chip is not known yet, which matters for stage 5.
+
+**The PC for trying it.** Gigabyte GA-Z68X-UD3H-B3 with an i5-2500K, of 2011. It came with an Award BIOS; the firmware in it now is U1n by American Megatrends, of July 2016, the last of Gigabyte's beta UEFI versions for this board ([list](https://www.gigabyte.com/us/Motherboard/GA-Z68X-UD3H-B3-rev-10/support)). So it should start `BOOTX64.EFI`, and boot sectors as well: Windows on it is started the old way. A PC on the very border of the two ages, good for a 386 edition too. Sound is HD Audio with a Realtek ALC889. Not tried yet: whether the stick shows up as `UEFI:` in the F12 menu, and whether the graphics card has a framebuffer for UEFI.
