@@ -9,10 +9,10 @@ One file on a USB stick, started by the firmware of the PC: the menu is the shel
 
 | | Build | Learn | Done when |
 |---|---|---|---|
-| **0** | `hello.efi`: print, read a key, list files | firmware, EFI partition, Secure Boot switch | runs in QEMU and on a real laptop |
-| 1 | on Linux: platform layer, own font, glibc's `random()` | what an OS gives a program | tests pass, traces unchanged |
-| 2 | the engine in UEFI, no display | memory, C++ without libc | same seed, same trace as on Linux |
-| 3 | framebuffer, keys, timer, packed programs | graphics, events, clocks | menu and Snake playable from the stick |
+| 0, done | `hello.efi`: print, read a key, list files | firmware, EFI partition, Secure Boot switch | runs in QEMU and on a real PC |
+| 1, done | screen apart from the terminal, own font, glibc's `random()` | what an OS gives a program | tests pass, traces unchanged |
+| 2, done | the engine in UEFI, no display | memory, C++ without libc | same seed, same trace as on Linux |
+| **3** | framebuffer, keys, timer: done in QEMU | graphics, events, clocks | menu and Snake playable from the stick |
 | 4 | editor, glyph picker, saving to `user/` | FAT, safe writes | a program written there survives a reboot |
 | 5 | tone synthesiser, HD Audio driver | PCI, DMA, a driver | Snake clicks on a real laptop |
 | 6 | signing with an own key | chain of trust | boots with Secure Boot on |
@@ -23,24 +23,32 @@ The engine is shared with `src/`, not rewritten: equal traces are the test. An e
 ## Building
 
 ```
-sudo dnf install clang lld qemu-system-x86-core qemu-ui-gtk
-make -C boot            # build/esp/EFI/BOOT/BOOTX64.EFI
+sudo dnf install clang lld mtools qemu-system-x86-core qemu-ui-gtk
+make -C boot            # build/esp: what belongs on the stick
 make -C boot run        # in a window
-make -C boot run-text   # in this terminal, leave with Ctrl-a x
+make -C boot test       # traces and screens against those of Linux
+make -C boot hello      # what the firmware has to offer, in the place of zahradnice
 ```
 
-## Stage 0
+The first build downloads GNU Unifont (SIL Open Font License), of which some 4600 glyphs go into the program.
 
-`hello.c` boots as it is, says its name, and goes back to the firmware after five seconds. Four steps are to be filled in; try each with `run` before the next.
+## What is what
 
-1. **Vendor, in colour.** A colour is `fore | back << 4`, numbered as on the PC of 1981: 0 black, 1 blue, 2 green, 4 red, +8 brighter. Text is UTF-16, so `u"..."`, and a new line is `\r\n`.
-2. **Wait for a key.** `wait_for_event` takes a count and a pointer to the first event, and tells which one came. This is what `Terminal::key` will be.
-3. **Echo until ESC.** `print` wants a string: two `efi_char`, the second 0.
-4. **List files.** Each `handle_protocol` asks a handle for one of its interfaces. Before each `read`, set the size back to that of the buffer: the call overwrites it. The buffer has to be aligned to 8 bytes; 1024 bytes will do. The stick holds a few files to be found, among them `nihao.cfg`, and one with Czech letters in its name, to see what the font of the firmware can do.
+| | |
+|---|---|
+| `start.cpp` | from the firmware to `main()` and back; a stack of 1 MB, for UEFI promises only 128 kB |
+| `libc.cpp` | the functions of C the engine calls, on the services of UEFI |
+| `libcxx.cpp` | what libstdc++ keeps out of its headers |
+| `terminal.cpp` | the class `Terminal` of `src/` on the framebuffer |
+| `tables.cpp`, `font.py` | run while building: prime numbers, widths of characters, glyphs |
+| `include/` | two headers in place of those of the system |
+| `efi.h`, `hello.c` | UEFI written out by hand, and the smallest program on it |
 
-Everything returns an `efi_status`; ask `EFI_ERROR` before using what came back. There is no libc, and no `printf`: numbers have to be turned to text by hand. If the linker misses `memset` or `memcpy`, the compiler made a call of a loop or an initialiser; write the function.
+The sources of the engine are compiled as they are, `main()` included.
 
-A crash shows registers on the serial line, so look at `run-text`.
+**`boot.args`** on the stick stands for the command line, a run per line: `programs/places/zen.cfg --seed 4`. Without it the menu starts. `poweroff` switches off.
+
+F12 saves a screenshot to the stick. ESC leaves; the PC goes on starting as if nothing had happened.
 
 ### On a real PC
 
@@ -51,4 +59,4 @@ A crash shows registers on the serial line, so look at `run-text`.
 
 Use a PC of your own: the setup of somebody else's is theirs to change. Secure Boot is a setting of the PC, not of the stick, and while it is off it is off for everything that PC starts. After stage 6 it can stay on, once the PC has been told to trust our key.
 
-Stage 0 only reads, and only from the stick; without the stick the PC starts as before.
+It writes to the stick only, and only what is asked for (F12, `--save`, `--trace`); without the stick the PC starts as before.

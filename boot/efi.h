@@ -8,7 +8,13 @@ typedef unsigned char      u8;
 typedef unsigned short     u16;
 typedef unsigned int       u32;
 typedef unsigned long long u64;
-typedef u16   efi_char;             // text is UTF-16: u"like this"
+#ifdef __cplusplus
+typedef char16_t efi_char;
+#define _Static_assert static_assert
+#else
+typedef u16   efi_char;
+#endif
+                                    // text is UTF-16: u"like this"
 typedef u64   efi_status;           // 0 is success, errors have the top bit set
 typedef void *efi_handle;           // names a thing: a disk, a program, ...
 typedef void *efi_event;            // something that can be waited for
@@ -54,6 +60,8 @@ struct efi_text_in {
 // --- files ---
 
 #define FILE_READ       1ull
+#define FILE_WRITE      2ull
+#define FILE_CREATE     (1ull << 63)
 #define FILE_DIRECTORY  0x10ull
 
 typedef struct {
@@ -69,10 +77,14 @@ struct efi_file {
     u64 revision;
     efi_status (*open)(efi_file *, efi_file **out, const efi_char *name, u64 mode, u64 attributes);
     efi_status (*close)(efi_file *);
-    void *delete_;
+    efi_status (*remove)(efi_file *);                           // closes it, too
     // On a directory each read gives one efi_file_info; *size is 0 after the last.
     efi_status (*read)(efi_file *, u64 *size, void *buffer);
-    void *write, *get_position, *set_position, *get_info, *set_info, *flush;
+    efi_status (*write)(efi_file *, u64 *size, const void *buffer);
+    void *get_position, *set_position;
+    efi_status (*get_info)(efi_file *, const efi_guid *, u64 *size, void *buffer);
+    efi_status (*set_info)(efi_file *, const efi_guid *, u64 size, const void *buffer);
+    efi_status (*flush)(efi_file *);
 };
 
 typedef struct efi_file_system efi_file_system;
@@ -80,6 +92,9 @@ struct efi_file_system {
     u64 revision;
     efi_status (*open_volume)(efi_file_system *, efi_file **root);
 };
+
+#define FILE_INFO_GUID \
+    { 0x09576e92, 0x6d3f, 0x11d2, { 0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b } }
 
 // What the firmware knows about a program it started: us.
 typedef struct {
@@ -89,13 +104,62 @@ typedef struct {
     efi_handle device;              // where we were loaded from
 } efi_loaded_image;
 
+// --- framebuffer ---
+
+#define GRAPHICS_GUID \
+    { 0x9042a9de, 0x23dc, 0x4a38, { 0x96, 0xfb, 0x7a, 0xde, 0xd0, 0x80, 0x51, 0x6a } }
+
+typedef struct {
+    u32 version, width, height;
+    u32 format, masks[4], stride;
+} efi_graphics_info;
+
+typedef struct {
+    u32 modes, current;
+    efi_graphics_info *info;
+    u64 info_size, base, size;
+} efi_graphics_mode;
+
+enum { BLT_FILL, BLT_FROM_SCREEN, BLT_TO_SCREEN };
+
+typedef struct efi_graphics efi_graphics;
+struct efi_graphics {
+    efi_status (*query)(efi_graphics *, u32 mode, u64 *size, efi_graphics_info **);
+    efi_status (*set)(efi_graphics *, u32 mode);
+    // Pixels are 0x00RRGGBB whatever the card has; the last argument is bytes per line.
+    efi_status (*blt)(efi_graphics *, u32 *pixels, int operation, u64 from_x, u64 from_y,
+                      u64 to_x, u64 to_y, u64 width, u64 height, u64 delta);
+    efi_graphics_mode *mode;
+};
+
 // --- services ---
+
+typedef struct {
+    u16 year;
+    u8  month, day, hour, minute, second, pad;
+    u32 nanosecond;
+    short zone;
+    u8  summer, pad2;
+} efi_time;
+
+enum { RESET_COLD, RESET_WARM, RESET_SHUTDOWN };
+
+typedef struct {
+    efi_header header;
+    efi_status (*get_time)(efi_time *, void *);
+    void *set_time, *get_wakeup, *set_wakeup, *set_map, *convert;
+    void *get_variable, *next_variable, *set_variable, *next_count;
+    void (*reset)(int how, efi_status, u64 size, void *data);
+} efi_runtime;
 
 typedef struct {
     efi_header header;
     void *raise_tpl, *restore_tpl;
-    void *allocate_pages, *free_pages, *get_memory_map, *allocate_pool, *free_pool;
-    void *create_event, *set_timer;
+    efi_status (*allocate_pages)(int how, int type, u64 pages, u64 *address);   // 0 anywhere, 2 data
+    efi_status (*free_pages)(u64 address, u64 pages);
+    void *get_memory_map, *allocate_pool, *free_pool;
+    efi_status (*create_event)(u32 type, u64 level, void *call, void *with, efi_event *);
+    efi_status (*set_timer)(efi_event, int how, u64 units);     // 2 once, after so many 100 ns
     efi_status (*wait_for_event)(u64 n, efi_event *, u64 *which);
     void *signal_event, *close_event, *check_event;
     void *install_protocol, *reinstall_protocol, *uninstall_protocol;
@@ -105,6 +169,8 @@ typedef struct {
     void *next_count;
     efi_status (*stall)(u64 microseconds);
     efi_status (*set_watchdog)(u64 seconds, u64 code, u64 size, efi_char *why);
+    void *connect, *disconnect, *open_protocol, *close_protocol, *protocol_info, *protocols, *locate_handles;
+    efi_status (*locate_protocol)(const efi_guid *, void *, void **out);
 } efi_boot_services;
 
 typedef struct {
@@ -117,7 +183,7 @@ typedef struct {
     efi_text_out *out;
     efi_handle err_handle;
     efi_text_out *err;
-    void *runtime;
+    efi_runtime *runtime;
     efi_boot_services *boot;
 } efi_system;
 
@@ -130,8 +196,12 @@ AT(efi_boot_services, wait_for_event, 96);
 AT(efi_boot_services, handle_protocol, 152);
 AT(efi_boot_services, stall, 248);
 AT(efi_boot_services, set_watchdog, 256);
+AT(efi_boot_services, locate_protocol, 320);
+AT(efi_runtime, reset, 104);
 AT(efi_text_out, set_attribute, 40);
 AT(efi_file, read, 32);
 AT(efi_file_info, name, 80);
 AT(efi_loaded_image, device, 24);
+AT(efi_file, set_info, 72);
+AT(efi_graphics_info, stride, 32);
 #undef AT

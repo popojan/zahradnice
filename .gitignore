@@ -9,6 +9,7 @@ programs.wip
 *.py
 !tools/*.py
 !tests/*.py
+!boot/*.py
 *.htm
 *.html
 

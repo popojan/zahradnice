@@ -36,4 +36,32 @@ Newest last. What was tried, what came out, what was decided and why.
 - With UEFI first the screen was black with the text in its corner. With Legacy first the text was in the corner of a smaller black window, and part of the maker's logo showed beneath. Seen once each. A guess: the text console is smaller than the picture, and clearing it clears no more than itself. If so, it is one more reason to draw the whole screen ourselves (stage 3).
 - That text shows at all makes a usable framebuffer likely, but it has not been asked for yet.
 
-**Next.** The four steps of `hello.c`. Then ask for the framebuffer and its size.
+## 2026-12-31, evening: the whole engine
+
+**Result.** The menu, Snake, Zen, Cubes and the Chinese hello run in QEMU with no operating system. One file of 342 kB, a third of it font. Ten programs give the same traces and screens as on Linux, byte for byte, up to 3000 steps each.
+
+**The blocker that was none.** C++ without a system was thought to be the hardest part. What helped is a target of clang that nobody would look for here:
+
+| Target | File format, calls | `long` | Headers of Linux |
+|---|---|---|---|
+| `x86_64-linux-gnu` | ELF, those of Linux | 64 bits | yes |
+| `x86_64-windows` | PE, those of UEFI | 32 bits | no |
+| `x86_64-cygwin` | PE, those of UEFI | 64 bits | **yes** |
+
+So the engine compiles against glibc's and libstdc++'s own headers, unchanged but for one about 128-bit floats, and only what is behind them had to be written: some 900 lines.
+
+**Where being the same took care**
+
+- `random()` of glibc is a feedback of 31 numbers. The same algorithm, or every trace differs from the first draw on.
+- Hash tables have to grow by the same primes, for the order of walking through them is an order of trying rules. The primes are asked of the libstdc++ at hand while building.
+
+**Seen**
+
+- `Terminal::key(ms)` is one call of `WaitForEvent`, on the keyboard and a timer. The menu idles at 1 to 2 % of a CPU.
+- Unifont draws many syllabics 16 pixels wide, for which there is a cell of 8. Squeezed; on a large screen, where a cell has 16 pixels anyway, drawn as they are.
+- The firmware shows `žluťoučký kůň.txt` as `luouký k.txt`: what its font lacks, it leaves out. Hence our own.
+- About one start of QEMU in ten hung, inside the firmware and before anything of ours, busy with something like interrupts. With `kernel-irqchip=split` none of 80 did. Why is not known.
+
+**Missing.** Mouse, sound, a Czech keyboard, compressed programs.
+
+**Next.** The stick on the Gigabyte. Then the editor.

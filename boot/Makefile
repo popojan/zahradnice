@@ -1,47 +1,97 @@
 # make -C boot        builds build/esp, which is what belongs on the stick
 # make -C boot run    boots it in QEMU (run-text: in this terminal, leave with Ctrl-a x)
+# make -C boot test   the engine without a system against the one on Linux
+# make -C boot hello  what the firmware has to offer, in the place of zahradnice
 QEMU ?= qemu-system-x86_64
 OVMF ?= /usr/share/edk2/ovmf
+UNIFONT = https://unifoundry.com/pub/unifont/unifont-16.0.04/font-builds/unifont-16.0.04.hex.gz
 
-# UEFI programs are Windows executables, with the calling convention of Windows.
-CFLAGS = -target x86_64-unknown-windows -std=c11 -Os -Wall -Wextra \
-	-ffreestanding -fno-short-wchar -mno-red-zone -mno-stack-arg-probe -fno-stack-protector
+# UEFI programs are Windows executables. Cygwin is the target that has their format
+# and calling convention, and yet the sizes of types of Linux; so the engine compiles
+# as it is, against the headers of glibc and libstdc++, and boot/ brings what is behind.
+GCC := $(shell g++ -dumpversion)
+TRIPLET := $(shell g++ -dumpmachine)
+TARGET = -target x86_64-pc-cygwin -Os -Wall -fno-short-wchar \
+	-mno-red-zone -mno-stack-arg-probe -fno-stack-protector -ffunction-sections -fdata-sections
+HEADERS = -nostdinc -isystem include -isystem /usr/include/c++/$(GCC) -isystem /usr/include/c++/$(GCC)/$(TRIPLET) \
+	-isystem $(shell clang -print-resource-dir)/include -isystem /usr/include
+CXXFLAGS = $(TARGET) $(HEADERS) -std=c++20 -fno-exceptions -fno-rtti -fno-threadsafe-statics -D_GNU_SOURCE
+LINK = ld.lld -m i386pep --subsystem=efi_application -e efi_main --gc-sections -s --disable-auto-import
 
-APP = build/esp/EFI/BOOT/BOOTX64.EFI
+BOOT = build/esp/EFI/BOOT/BOOTX64.EFI
+ENGINE = grammar picture display_headless status headless_runner
+RUNTIME = build/start.o build/libc.o build/libcxx.o
 
-all: $(APP) files
-
-# Something to list: stick/ and the first programs.
-files:
-	@mkdir -p build/esp
-	cp -r stick/. ../demos/hello.cfg ../demos/nihao.cfg build/esp/
+all: $(BOOT) files
 
 # The one path that firmware tries on a stick it knows nothing about.
-$(APP): build/hello.obj
+$(BOOT): build/zahradnice.efi
 	@mkdir -p $(@D)
-	lld-link /nologo /subsystem:efi_application /entry:efi_main /out:$@ $<
+	cp $< $@
 
-build/hello.obj: hello.c efi.h Makefile
-	@mkdir -p build
-	clang $(CFLAGS) -c $< -o $@
+build/zahradnice.efi: $(RUNTIME) build/terminal.o $(ENGINE:%=build/src/%.o) build/src/cells.o build/src/sample.o build/src/zahradnice.o
+	$(LINK) -o $@ $^
+build/headless.efi: $(RUNTIME) $(ENGINE:%=build/src/%.o) build/src/headless_main.o
+	$(LINK) -o $@ $^
+build/hello.efi: build/hello.o
+	$(LINK) -o $@ $^
+
+build/src/%.o: ../src/%.cpp $(wildcard ../src/*.h) Makefile
+	@mkdir -p $(@D)
+	clang++ $(CXXFLAGS) -w -c $< -o $@
+# No builtins: memcpy() must not be made of calls of memcpy().
+build/%.o: %.cpp firmware.h efi.h Makefile
+	@mkdir -p $(@D)
+	clang++ $(CXXFLAGS) -fno-builtin -Ibuild -c $< -o $@
+build/hello.o: hello.c efi.h Makefile
+	@mkdir -p $(@D)
+	clang $(TARGET) -ffreestanding -std=c11 -c $< -o $@
+build/libc.o: build/widths.inc
+build/libcxx.o: build/primes.inc
+build/terminal.o: build/font.inc ../src/terminal.h
+
+build/tables: tables.cpp
+	@mkdir -p $(@D)
+	g++ -std=c++20 $< -o $@
+build/primes.inc build/widths.inc: build/%.inc: build/tables
+	$< $* > $@
+build/font.inc: font.py build/unifont.hex
+	python3 font.py build/unifont.hex ../programs ../demos ../experiments > $@
+build/unifont.hex:
+	@mkdir -p $(@D)
+	curl -sSfL $(UNIFONT) | gzip -dc > $@
+
+files:
+	@mkdir -p build/esp
+	cd .. && git ls-files -z -- 'programs/*.cfg' 'demos/*.cfg' 'experiments/*.cfg' | \
+		grep -zv archived | xargs -0 cp --parents -t boot/build/esp
+	cp -r stick/. build/esp/
+
+hello: build/hello.efi files
+	@mkdir -p $(dir $(BOOT))
+	cp $< $(BOOT)
 
 # The variables of the firmware (boot order, keys), a copy of our own to write to.
 build/vars.fd:
 	@mkdir -p build
 	cp $(OVMF)/OVMF_VARS.fd $@
 
-MACHINE = -machine q35 -m 256 -nic none \
+# Without `split` one start in ten gets stuck in the firmware, before anything of ours.
+MACHINE = -machine q35 -cpu max -accel kvm,kernel-irqchip=split -accel tcg -m 256 -nic none \
 	-drive if=pflash,format=raw,readonly=on,file=$(OVMF)/OVMF_CODE.fd \
 	-drive if=pflash,format=raw,file=build/vars.fd \
 	-drive format=raw,file=fat:rw:build/esp
 
 run: all build/vars.fd
 	$(QEMU) $(MACHINE)
-
 run-text: all build/vars.fd
 	$(QEMU) $(MACHINE) -nographic
+
+test: build/headless.efi
+	python3 test.py
 
 clean:
 	rm -rf build
 
-.PHONY: all files run run-text clean
+.PHONY: all files hello run run-text test clean
+.DELETE_ON_ERROR:
