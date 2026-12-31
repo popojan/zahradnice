@@ -73,4 +73,6 @@ So the engine compiles against glibc's and libstdc++'s own headers, unchanged bu
 
 **Zahradnice on a real PC.** The menu and Flowers run on the Gigabyte, at 1024x768: garden, rain and flowers in colour, 2,634,634 steps on the status line when the photo was taken, and "very fast". The code is the one from QEMU, with nothing changed for the machine.
 
-**Next.** Keys in Snake, drawing in Cubes, a file saved by F12. Then the editor.
+Snake turns at once, no worse than on Linux. Cubes make about 4000 steps a second by eye; on Linux it is 3200, since the program paces itself by a clock of 3 ms. After `q` all the way out Windows starts as before.
+
+**Next.** A file saved by F12, to be looked at on Linux. Then the editor.
