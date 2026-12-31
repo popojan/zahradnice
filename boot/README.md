@@ -48,3 +48,7 @@ A crash shows registers on the serial line, so look at `run-text`.
 2. Turn Secure Boot off in the firmware setup (F2 on a Dell), or the file is refused. If a disk is unlocked by the TPM (BitLocker, or LUKS with `systemd-cryptenroll`), have its recovery key or passphrase at hand first.
 3. Choose the stick in the boot menu (F12 on a Dell).
 4. Turn Secure Boot on again afterwards.
+
+Use a PC of your own: the setup of somebody else's is theirs to change. Secure Boot is a setting of the PC, not of the stick, and while it is off it is off for everything that PC starts. After stage 6 it can stay on, once the PC has been told to trust our key.
+
+Stage 0 only reads, and only from the stick; without the stick the PC starts as before.

@@ -26,4 +26,4 @@ Newest last. What was tried, what came out, what was decided and why.
 - `wchar_t` has 16 bits on the Windows target, but `-fno-short-wchar` makes it 32, as the engine expects. Whether C++ headers go along is a question for stage 2.
 - On the serial line ESC arrives late, for it might be the beginning of an arrow.
 
-**Next.** Fill in stage 0, then a real laptop.
+**Next.** Fill in stage 0, then a real PC, another one than the Latitude, whose firmware setup is not to be touched. Its sound chip is not known yet, which matters for stage 5.
