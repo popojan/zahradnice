@@ -124,9 +124,13 @@ clean:
 TESTS := $(shell find tests -name '*.input' 2>/dev/null | sort)
 
 .PHONY: test test-dumps test-idle test-menu test-lint test-params test-trace \
-        test-control test-stream test-matcher test-clocks test-mouse test-games test-picture update-tests
+        test-control test-stream test-matcher test-clocks test-mouse test-games test-picture test-tools update-tests
 
-test: test-dumps test-idle test-menu test-lint test-params test-trace test-control test-stream test-matcher test-clocks test-mouse test-games test-picture
+test: test-dumps test-idle test-menu test-lint test-params test-trace test-control test-stream test-matcher test-clocks test-mouse test-games test-picture test-tools
+
+# tools/sweep.py and tools/shot.py: see tests/tools.py.
+test-tools: zahradnice-headless zahradnice
+	@python3 tests/tools.py
 
 # The incremental matcher against the full scan, step by step.
 test-matcher: zahradnice-headless

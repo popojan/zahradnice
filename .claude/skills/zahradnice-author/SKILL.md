@@ -33,6 +33,9 @@ Live-mode notes when a human does run it: programs load **unpaused** (SPACE only
 | `./zahradnice-check why CFG --screen FILE --trigger K` | dynamic no-fire diagnostics: why a rule does/doesn't match against an actual screen dump |
 | `--trace` + `--replay t.log` | deterministic replay with divergence detection; `--replay-snapshot S` screenshots at step S |
 | `make test` / `make update-tests` | golden tests: `tests/<prog>/*.input` driven through `zahradnice-headless`, dumps diffed against `.expected` |
+| `tools/sweep.py CFG INPUT --seeds N --expect o=1` | many random runs, tally of characters *with colours* on the final screens; finds stains and lost or doubled pieces |
+| `tools/shot.py CFG -k KEYS -o OUT.png` | what it looks like in a real terminal; look before calling it done |
+| `--until CHARS` (headless) | feed a trigger until nothing applies, instead of thousands of ticks |
 | `make zahradnice-headless` | 76 KB curses/SDL-free binary for CI and scripted runs |
 
 For experiments that need trust in numbers, the house pattern is **exact accounting**: reconstruct state from the trace in a script and diff against `--dump-screen` every run (reference implementation: `experiments/inverse/analyzers.py`).

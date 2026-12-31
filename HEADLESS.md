@@ -265,6 +265,17 @@ Replay re-feeds the recorded trigger sequence
 bit-for-bit until engine logic actually changes — divergence is
 reported on stderr.
 
+## Many seeds, and a real screen
+
+```sh
+# 200 random runs: which looks (character, colours) are on the final screens, in how many runs
+tools/sweep.py snake.cfg '3 (w (0 3)*18 a 0 3)*20-60' --until 3 --seeds 200 --expect G=0
+# keys in, picture out, on the curses binary (tmux; PNG needs PIL)
+tools/shot.py programs/games/mines.cfg -k 'aad' -o mines.png
+```
+
+`tests/tools.py` tests both.
+
 ## See also
 
 - `TRACING.md` — record / replay / stats for live curses mode.
