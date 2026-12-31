@@ -84,7 +84,8 @@ of published constructions rather than inventions of this repository:
 * `02-bands` — a divisor is a band of rows, so a wider terminal sieves further
 * `03-counters` — positional counters, one row per divisor, base as a parameter
 * `04-packed` — packed static counters; one record costs one rule
-  application. Five digits as shipped; the generator takes any width and base
+  application. Five digits in the menu; `primes.cfg` is the same with six, as a
+  filter: `zahradnice-headless programs/math/primes/primes.cfg --param MAX=1000`
 * `05-fischer` — P. C. Fischer, "Generation of Primes by a One-Dimensional
   Real-Time Iterative Array", JACM 12(3) (1965) 388–394. The verdict for *n*
   stands in column 3*n*.

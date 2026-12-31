@@ -232,6 +232,10 @@ The packed prime sieve never reads. It prints up to a limit and quits:
 # 168
 ```
 
+It has six digits. A screen of 24x80 holds the divisors for `MAX` up to 159999,
+`--screen 45,80` for all of them (some 20 minutes). What it cannot do it says on
+stderr, with exit status 1: `#control F quit <why>`.
+
 `tests/filter.py` (`make test-stream`) covers all of this.
 
 ## Status row in dumps

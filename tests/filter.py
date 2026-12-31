@@ -59,6 +59,15 @@ def main():
         want = [str(n) for n in range(2, top + 1) if all(n % d for d in range(2, int(n ** .5) + 1))]
         check('primes up to %d' % top, run(PRIMES, '', '--param', 'MAX=%d' % top)[0].split('\n')[:-1], want)
 
+    # what it cannot do it says, and fails: 11 rows hold 32 divisors, the next prime is 137, sure up to 100 * 100
+    for name, flags, last in (('more digits than there are', ('--param', 'MAX=1234567'), []),
+                              ('a screen too small', ('--param', 'MAX=12000', '--screen', '11,80'), ['9973'])):
+        p = subprocess.run([BINARY, PRIMES, *flags], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        check('%s is a failure' % name, (p.returncode, p.stdout.split()[-1:], p.stderr.count('\n')), (1, last, 1))
+    p = subprocess.run([BINARY, PRIMES, '--param', 'MAX=9999', '--screen', '11,80'],
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    check('but not before it matters', (p.returncode, len(p.stdout.split()), p.stderr), (0, 1229, ''))
+
     # a line is out when it is said, not when a block is full: the sieve is far from done when its reader leaves
     p = subprocess.Popen([BINARY, PRIMES, '--seed', '1', '--trace', '/dev/stderr'], stdin=subprocess.DEVNULL,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
