@@ -107,9 +107,10 @@ the second would send the include looking for a file whose name ends in
 
 The wrapper is a normal program: it has its own `#!` caption, runs standalone, and a menu reaches it with the ordinary `#program <char> calm.cfg`. With last-wins the included default would clobber its caller, and no value could be set before an `#include` line that depends on it.
 
-**Where substitution happens** — only two places:
+**Where substitution happens** — only three places:
 
 - a directive's arguments (`#timing`, `#threads`, `#include`, …);
+- a starting symbol, `^{NAME}ur`;
 - a rule header's score/weight tail, i.e. from column 10 on.
 
 **Where it deliberately does not** — rule bodies, the single-character header fields (LHS, trigger, replacement, colours, context), the `#!` status template (whose `{steps}`/`{score}` share the syntax), and plain comments. Body geometry is positional: a variable-width value would shift columns. Braces in those places are left verbatim.
@@ -252,12 +253,20 @@ This is what moving sprites need. A non-terminal walking across scenery must be 
 
 ## Initial symbols
 
-`^<char><v-pos><h-pos>[?]` — places `<char>` on the screen at program start.
+`^<char><v-pos><h-pos>[?]` — places `<char>` on the screen at program start. With both positions given, it may be a whole word, `^<word><v-pos><h-pos>[?]`: from the left edge or a random column it runs rightwards, at the right edge it ends there, and it is centred in the centre.
 
 - `<char>` defaults to `s` if absent.
 - `<v-pos>`: vertical position. Default `c` (centre).
 - `<h-pos>`: horizontal position. Default `c` (centre).
 - `?`: optional flag — this symbol is the *caller's* to choose. See [Caller-supplied starting symbols](#caller-supplied-starting-symbols).
+
+A word may hold a [parameter](#parameters), which is how a number given on the command line becomes matter. Later symbols overwrite earlier ones, so a word over zeros is a padded number:
+
+```
+#parameter MAX 99999
+^00000ur
+^{MAX}ur
+```
 
 A bare `^` (single character, no payload) is a special **clear marker**: it requests that the screen be cleared before placing the rest of the starting symbols. Place it as the first `^` line:
 
@@ -324,7 +333,7 @@ Horizontal:
 | Char | Position |
 |---|---|
 | `l` | Left edge (column 0). |
-| `r` | Right edge. |
+| `r` | Right edge of what rules can reach, see [Wrapping](#wrapping). |
 | `c` | Approximate centre. |
 | `R` | Right edge aligned to grid width. |
 | `C` | Approximate centre aligned to grid width. |

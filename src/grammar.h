@@ -31,7 +31,7 @@ public:
     struct Start {
         char ul; //vertical placement
         char lr; //horizontal placement
-        wchar_t s; //symbol
+        std::wstring s; //symbol, or a word of them
         // Trailing `?`: the caller supplies this symbol. On a `return` the
         // engine plants the key of the #program entry that launched the
         // child instead of `s`; `s` is the default for every other entry.

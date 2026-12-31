@@ -149,8 +149,8 @@ std::string Grammar2D::loadFileWithIncludes(const std::string &fname, std::set<s
             continue;
         }
 
-        // Substitution sites: a directive's arguments, or a rule header's
-        // score/weight tail (from column 10 -- everything before it is a
+        // Substitution sites: a directive's arguments, a starting symbol, or a
+        // rule header's score/weight tail (from column 10 -- everything before it is a
         // single-character positional field). Bodies, `#!` and plain comments
         // are left verbatim.
         if (line.size() > 1 && line[0] == '#' && line[1] != '!') {
@@ -159,6 +159,8 @@ std::string Grammar2D::loadFileWithIncludes(const std::string &fname, std::set<s
                 && !substituteParams(line, sp + 1, fname, lineno)) return "";
         } else if (!line.empty() && line[0] == '=') {
             if (!substituteParams(line, 10, fname, lineno)) return "";
+        } else if (!line.empty() && line[0] == '^') {
+            if (!substituteParams(line, 1, fname, lineno)) return "";
         }
 
         // Check for #include directive
@@ -347,16 +349,17 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
         {
             // Plain ^ requests screen clear - store as special marker
             if (line.length() == 1) {
-                S.push_back({'^', '^', L'^'});  // Special marker for clear request
+                S.push_back({'^', '^', L"^"});  // Special marker for clear request
             } else {
-                wchar_t s = line.length() > 1 ? line[1] : L's';
-
+                // A last `?`: this symbol is the caller's to choose.
+                const bool param = line.length() > 4 && line.back() == L'?';
+                const size_t end = line.length() - param;
+                // Whatever stands before the two positions is the word.
+                const size_t at = std::max<size_t>(end, 4) - 2;
                 // Position indicators are still ASCII, so we can convert back
-                char ul = line.length() > 2 ? static_cast<char>(line[2]) : 'c';
-                char lr = line.length() > 3 ? static_cast<char>(line[3]) : 'c';
-                // Field 4 `?`: this symbol is the caller's to choose.
-                bool param = line.length() > 4 && line[4] == L'?';
-                S.push_back({ul, lr, s, param});
+                char ul = at < end ? static_cast<char>(line[at]) : 'c';
+                char lr = at + 1 < end ? static_cast<char>(line[at + 1]) : 'c';
+                S.push_back({ul, lr, line.substr(1, at - 1), param});
             }
         }
         if (!line.empty() && line[0] == L'=') //new rule LHSs
@@ -688,7 +691,7 @@ void Derivation::start(wchar_t param_key) {
     // Check for clear request (plain ^ marker)
     bool should_clear = false;
     size_t start_index = 0;
-    if (!g.S.empty() && g.S[0].ul == '^' && g.S[0].lr == '^' && g.S[0].s == L'^') {
+    if (!g.S.empty() && g.S[0].ul == '^' && g.S[0].lr == '^' && g.S[0].s == L"^") {
         should_clear = true;
         start_index = 1;  // Skip the clear marker
     }
@@ -703,7 +706,8 @@ void Derivation::start(wchar_t param_key) {
         const auto &s = g.S[i];
         // A `^…?` symbol is the caller's: on a return the launching key
         // stands in for the declared default.
-        wchar_t sym = (s.param && param_key) ? param_key : s.s;
+        const std::wstring word = (s.param && param_key) ? std::wstring(1, param_key) : s.s;
+        const int len = word.size();
         // Use grid-aligned effective dimensions consistent with wrap functions
         int effective_col = (col / g.grid_width) * g.grid_width;
         int effective_row = ((row - 1) / g.grid_height) * g.grid_height;
@@ -712,9 +716,9 @@ void Derivation::start(wchar_t param_key) {
         if (s.lr == 'l') {
             c = 0;
         } else if (s.lr == 'r') {
-            c = col - 1;
+            c = effective_col - len;
         } else if (s.lr == 'c') {
-            c = col / 2;
+            c = col / 2 - (len - 1) / 2;
         } else if (s.lr == 'R') {
             c = effective_col - g.grid_width; // Right edge, grid-aligned
         } else if (s.lr == 'C') {
@@ -743,11 +747,12 @@ void Derivation::start(wchar_t param_key) {
         }
         // '*' in a position fills that whole axis; '^g**' floods the field.
         // Complements the bare '^' clear marker (fill/clear duality).
-        if (s.lr == '*') c = -1;
+        const bool fill = s.lr == '*';
         int r_lo = (r == -1) ? 1 : r, r_hi = (r == -1) ? row - 1 : r;
-        int c_lo = (c == -1) ? 0 : c, c_hi = (c == -1) ? col - 1 : c;
+        int c_lo = fill ? 0 : c, c_hi = fill ? col - 1 : c + len - 1;
         for (int rr = r_lo; rr <= r_hi; ++rr) {
-            for (int cc = c_lo; cc <= c_hi; ++cc) {
+            for (int cc = std::max(c_lo, 0); cc <= std::min(c_hi, col - 1); ++cc) {
+                const wchar_t sym = word[(cc - c_lo) % len];
                 if (display_) display_->put(rr, cc, sym, 0, 0);
                 screen_chars[rr * col + cc] = sym;
                 ink[rr * col + cc] = {0, 0};

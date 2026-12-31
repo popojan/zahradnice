@@ -112,6 +112,12 @@ with tempfile.TemporaryDirectory() as d:
     check("src-line-stable", applies(t1) == applies(t2), "substitution moved a rule")
 
     # --- an override reaches the weight -----------------------------------
+    # A parameter in a starting symbol, which may be a word: 80 columns, of which a grid of 12 reaches 72
+    words = write(d, "words.cfg", "#parameter MAX 7\n#grid 12 1\n^\n^000ur\n^{MAX}ur\n^abcul\n^midcc\n")
+    out = subprocess.run([BIN, words, "--param", "MAX=42", "--input", "T", "--dump-screen", "-.txt"],
+                         capture_output=True, text=True).stdout.split("\n")
+    check("word-seeds", (out[1].rstrip(), out[12].rstrip()) == ("abc" + " " * 66 + "042", " " * 39 + "mid"), repr((out[1], out[12])))
+
     _, _, s_def, _ = run(param)
     _, _, s_hi, _ = run(param, "--param", "W=100")
     a0, b0 = counts(s_def, "ab").values()
