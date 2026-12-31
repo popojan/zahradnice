@@ -43,8 +43,16 @@ libstdc++ 24.
 
 Languages cross at N = (S₁ − S₂) / (p₂ − p₁), p being bytes per further program. If the smaller runtime
 also has the shorter programs there is no crossing. From the pilot: 44,603 / 120 ≈ 370 games,
-against bare Lua ≈ 450. That is an extrapolation from two games, and an upper hand that cannot
-last: Lua may carry a zahradnice interpreter as a library, once, and pay zahradnice's prices after.
+against bare Lua ≈ 450: an extrapolation from two games, and only for authors who write each game
+in plain Lua.
+
+**What needs no contest.** Lua may carry a zahradnice interpreter as a library of *c* bytes and use
+zahradnice's own programs from then on. So with the best authors Lua's total is at most
+S(Lua) + *c* + P(zahradnice), whatever the tasks, and zahradnice can win in the long run only if
+**S(zahradnice) < S(Lua) + c**. Now 278,047 against 233,444 + *c*. The core of the engine is 21 kB of
+gzipped C++, so *c* is very likely below the 44,603 that are missing, and zahradnice loses at every N.
+One program, the interpreter in Lua, decides that; a smaller runtime (ncurses) could turn it.
+A contest is still needed for what theory cannot give: how much shorter the programs are, *p*.
 
 Give p an interval, by resampling the tasks, and N the interval that follows from it.
 

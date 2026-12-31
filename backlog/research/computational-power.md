@@ -131,6 +131,29 @@ Measured 2026-12-31, bytes, `gzip -9`:
 - But an advantage is bounded. Lua can carry a zahradnice interpreter as a library, paid once, and
   from then on be no longer than zahradnice. Zahradnice on a finite screen cannot return the favour.
 
+**Is there an O-notation for this?** The invariance theorem is it: K is defined up to + O(1), so for
+large objects all universal languages are equally good, and what a contest measures is exactly the
+constant that the notation throws away. Two things remain of it:
+
+- *The rate.* Bytes per further program have a floor. If tasks come from a computable distribution
+  P, the expected K is its entropy up to a constant that depends on P [21]. A language is a guess of P: its programs of length
+  *l* get probability 2^-*l*, and what it pays above the floor is the divergence of its guess from P.
+  "Good for grid worlds" means precisely that.
+- *Which language is best* therefore has no answer without P, and K itself is not computable. Theory
+  gives the form of the answer and bounds, a few tasks have to give the number.
+
+**Where does the minimum end?** Nowhere by itself: under the kernel is firmware, then microcode, then
+gates, each an interpreter of the one above. It is the same constant again. But a layer both languages
+stand on cancels in the difference, so the place to stop is the last layer they share. "No kernel" is
+only another such choice:
+
+- SectorLISP boots from the BIOS in 436 bytes, with a garbage collector [22].
+- Ingalls on Smalltalk: "An operating system is a collection of things that don't fit into a
+  language. There shouldn't be one." [23]
+- Zahradnice asks little of a machine: a grid of cells, keys, a clock, random numbers, a place to read
+  programs from. No processes, no files to write. The text mode of a PC is that grid already, a
+  character and two colours per cell, though of 256 characters.
+
 ## 5. Relatives
 
 | Language | Kinship | Difference |
@@ -167,6 +190,9 @@ Bibliography confirmed, the result taken from secondary sources:
 - [10] J. Cocke, M. Minsky, *Universality of tag systems with P = 2*, J. ACM 11, 15–20, 1964. https://doi.org/10.1145/321203.321206
 - [14] D. Dhar, *Self-organized critical state of sandpile automaton models*, Phys. Rev. Lett. 64, 1613–1616, 1990; proof in https://arxiv.org/abs/cond-mat/0301481
 - [15] Li and Vitányi, Theorem 2.1.1; survey: https://arxiv.org/pdf/0809.2754
+- [21] P. Grünwald, P. Vitányi, *Shannon information and Kolmogorov complexity*, Theorem 2.10. https://homepages.cwi.nl/~paulv/papers/info.pdf
+- [22] https://justine.lol/sectorlisp2/
+- [23] D. H. H. Ingalls, *Design principles behind Smalltalk*, Byte 6(8), 1981. https://www.cs.virginia.edu/~evans/cs655/readings/smalltalk.html
 - [18] https://www.puzzlescript.net/Documentation/rules.html for the patterns; "until none matches" after https://dl.acm.org/doi/fullHtml/10.1145/3582437.3582467
 
 Seen only as search excerpts (DTIC refuses scripts). **Read before citing in a paper**, above all
