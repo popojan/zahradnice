@@ -317,12 +317,12 @@ public:
         // division: rule matching calls this millions of times and almost
         // every call is already inside the viewport.
         if (r >= 1 && r <= effective_max_row) return r;
-        return (r - 1 + effective_max_row) % effective_max_row + 1;
+        return ((r - 1) % effective_max_row + effective_max_row) % effective_max_row + 1;
     }
 
     inline int wrap_col(int c) const {
         if (c >= 0 && c < effective_max_col) return c;
-        return (c + effective_max_col) % effective_max_col;
+        return (c % effective_max_col + effective_max_col) % effective_max_col;
     }
 
 public:

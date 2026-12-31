@@ -89,4 +89,12 @@ with ThreadPoolExecutor(4) as ex:
     for (prog, _, screen, seed), ok, applied in ex.map(case, jobs):
         failed += not ok
         print(f"{'PASS' if ok else 'FAIL'} matcher/{prog} @{screen} seed={seed}: {applied} rules")
+# A cell more than a whole screen away, there and back: 41 columns left of column 0 is column 4 of 15
+with tempfile.NamedTemporaryFile("w", suffix=".cfg") as far:
+    far.write("^\n^acl\n==aTa20\n@@b" + " " * 40 + "@\n==bTc20\na" + " " * 48 + "@@@\n")
+    far.flush()
+    out = [run(far.name, "TTT", "8,15", 1, scan)[1].decode().split("\n") for scan in (False, True)]
+ok = all(o[4][:5] == "a   c" for o in out)
+failed += not ok
+print(f"{'PASS' if ok else 'FAIL'} matcher/far offsets wrap" + ("" if ok else f": {out}"))
 sys.exit(1 if failed else 0)
