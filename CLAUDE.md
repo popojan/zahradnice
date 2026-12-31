@@ -19,15 +19,17 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 - `./zahradnice programs/games/snake` - Run specific program
 - `./zahradnice programs/living/life.cfg --seed 42` - Run with specific seed for deterministic behavior
 
-**Dependencies:** C++14, ncurses, SDL2_mixer, zlib
+**Dependencies:** C++20, SDL2_mixer, zlib
 
 **No formal test suite** - testing relies on manual execution of demo programs.
 
 ## Architecture
 
 **Core Components:**
-- `src/zahradnice.cpp` - Main game loop with ncurses terminal interface, handles SDL2_mixer initialization, timing (B/M/T steps), and user input processing
-  - The loop sleeps inside `wget_wch` instead of polling: `idle_timeout_ms()` returns
+- `src/zahradnice.cpp` - Main game loop, handles SDL2_mixer initialization, timing (B/M/T steps), and user input processing
+  - `src/terminal.cpp` is the terminal: a cell buffer of which only differences are sent, keys and mouse decoded.
+    ANSI/xterm codes and UTF-8 only, no terminfo; key numbers are those of curses, programs use them as triggers.
+  - The loop sleeps inside `Terminal::key` instead of polling: `idle_timeout_ms()` returns
     `0` while an immediate (`#timing <c> 0`) trigger is armed, the ms until the next
     interval timing otherwise, `-1` when only a key can wake it. An immediate trigger
     is disarmed once it applies nothing — applicability is a function of the screen
@@ -129,7 +131,7 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
   (`Active::readers`). A Fenwick tree over cell weights makes the draw logarithmic. Trace-identical to the
   scan (`tests/matcher.py`). The scan survives only as `zahradnice-headless --scan` and for `--stats`.
 - Placed triggers: `step_at(key, r, c)` is one step restricted to the anchors of a `#grid` tile; `#mouse` events and
-  headless `@R,C;` use it, traced with src `m`. The curses loop draws in 16 ms frames (`frame_due`), not per step.
+  headless `@R,C;` use it, traced with src `m`. The interactive loop draws in 16 ms frames (`frame_due`), not per step.
 - Rule matching is indexed, in `Derivation`:
   - `anchors_for(key)` caches which characters a trigger can rewrite (it used to be rebuilt from every rule on every step).
   - `reads[1]` pins an exact character if any cell of the rule does. `rules_for(anchor, key)` buckets a family by it,

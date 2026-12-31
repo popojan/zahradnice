@@ -1,12 +1,11 @@
-#include <ncursesw/ncurses.h>
 #include <clocale>
 #include "wide_io.h"
 #include "grammar.h"
-#include "display_curses.h"
 #include "display_headless.h"
 #include "headless_runner.h"
 #include "picture.h"
 #include "status.h"
+#include "terminal.h"
 #include <thread>
 #include <chrono>
 #include <SDL2/SDL_mixer.h>
@@ -58,49 +57,13 @@ static bool save_picture(const std::string& path, const Derivation& w, const std
 static volatile std::sig_atomic_t hung_up = 0;
 static void on_hang_up(int) { hung_up = 1; }
 
-// Take a screenshot of the current terminal content to a text file.
-// rect_top/left/rows/cols: clip to a rectangle; if rect_rows<=0 capture full terminal.
-static bool take_screenshot(const std::string& filename,
-                             int rect_top = 0, int rect_left = 0,
-                             int rect_rows = -1, int rect_cols = -1) {
-    int max_row, max_col;
-    getmaxyx(stdscr, max_row, max_col);
-    int top = (rect_rows > 0) ? rect_top : 0;
-    int left = (rect_cols > 0) ? rect_left : 0;
-    int height = (rect_rows > 0) ? std::min(rect_rows, max_row - top) : max_row;
-    int width = (rect_cols > 0) ? std::min(rect_cols, max_col - left) : max_col;
+static Terminal terminal;
 
+// The rectangle as it is on the terminal, to a text file.
+static bool take_screenshot(const std::string& filename, int top, int left, int rows, int cols) {
     std::wstring text;
-
-    for (int r = top; r < top + height; ++r) {
-        std::wstring line;
-        for (int c = left; c < left + width; ++c) {
-            cchar_t ch;
-            if (mvin_wch(r, c, &ch) == OK) {
-                // Extract the wide character(s) and attributes
-                wchar_t wch[CCHARW_MAX + 1];
-                attr_t attrs;
-                short color_pair;
-                if (getcchar(&ch, wch, &attrs, &color_pair, NULL) == OK) {
-                    // Add the character
-                    if (wch[0] != 0) {
-                        line += wch[0];
-                    } else {
-                        line += L' ';
-                    }
-                } else {
-                    line += L' ';
-                }
-            } else {
-                line += L' ';
-            }
-        }
-        size_t end = line.find_last_not_of(L' ');
-        if (end != std::wstring::npos) {
-            line = line.substr(0, end + 1);
-        }
-        text += line + L'\n';
-    }
+    for (int r = top; r < std::min(top + rows, terminal.rows()); ++r)
+        text += terminal.line(r, left, cols) + L'\n';
     return write_file(filename, to_utf8(text));
 }
 
@@ -125,12 +88,7 @@ std::string resolve_sound_path(const std::string& sound_path, const std::string&
 // Shared with the headless runner, which switches programs too; see grammar.h.
 using zg::resolve_program_path;
 
-void clear_status(int row, int col, size_t len) {
-    std::wstring empty(len, L' ');
-    mvaddwstr(row, col, empty.c_str());
-}
-
-// How long the next wget_wch() may block, in curses timeout() units:
+// How long the wait for the next key may be:
 //   0  poll — an interval-0 timing char is armed, the program runs full tilt
 //   n  wait up to n ms — that is when the next interval timing comes due
 //  -1  wait for a key — no clock can wake us
@@ -202,35 +160,30 @@ public:
         last_wired = wired;
         held = nullptr;
         const bool drag = wired.count("drag") || wired.count("rightdrag");
-        if (dragging && !drag) std::fputs("\033[?1002l", stdout);
-        mousemask(wired.empty() ? 0 : ALL_MOUSE_EVENTS | REPORT_MOUSE_POSITION, nullptr);
-        mouseinterval(0);           // press and release as they happen, no click guessing
-        // Motion while a button is held; curses never asks for it, and what it
-        // does ask for turns this off, hence last and every time.
-        if (drag) std::fputs("\033[?1002h", stdout);
-        std::fflush(stdout);
-        dragging = drag;
+        terminal.listen_mouse(!wired.empty(), drag);
         return false;
     }
 
     void read(const std::map<std::string, wchar_t> &wired, const Grammar2D &g,
               int off_row, int off_col, std::deque<Placed> &out) {
-        // One KEY_MOUSE may stand for several events (a press and the move after it).
-        MEVENT e;
-        while (getmouse(&e) == OK) take(e, wired, g, off_row, off_col, out);
+        for (; !terminal.mouse.empty(); terminal.mouse.pop_front())
+            take(terminal.mouse.front(), wired, g, off_row, off_col, out);
     }
 
 private:
-    void take(const MEVENT &e, const std::map<std::string, wchar_t> &wired, const Grammar2D &g,
+    void take(const Terminal::MouseEvent &e, const std::map<std::string, wchar_t> &wired, const Grammar2D &g,
               int off_row, int off_col, std::deque<Placed> &out) {
-        const int r = e.y - off_row, c = e.x - off_col;
+        const int r = e.r - off_row, c = e.c - off_col;
         auto emit = [&](const char *event, int rr, int cc) {
             auto it = wired.find(event);
             if (it != wired.end()) out.push_back({it->second, rr, cc});
         };
-        if (e.bstate & BUTTON1_PRESSED) { emit("left", r, c); held = "drag"; }
-        else if (e.bstate & BUTTON3_PRESSED) { emit("right", r, c); held = "rightdrag"; }
-        else if (e.bstate & REPORT_MOUSE_POSITION) {
+        if (e.kind == Terminal::MouseEvent::PRESS) {
+            static const char *const pressed[] = {"left", "middle", "right", "wheelup", "wheeldown"};
+            emit(pressed[e.button - 1], r, c);
+            if (e.button == 1) held = "drag";
+            if (e.button == 3) held = "rightdrag";
+        } else if (e.kind == Terminal::MouseEvent::MOVE) {
             // A quick drag reports only some cells: walk the line between,
             // one event per tile entered.
             const int steps = std::max(std::abs(r - last_r), std::abs(c - last_c));
@@ -247,29 +200,15 @@ private:
                 prev = tile(rr, cc);
             }
         }
-        if (e.bstate & (BUTTON1_RELEASED | BUTTON3_RELEASED)) held = nullptr;
-        if (e.bstate & BUTTON2_PRESSED) emit("middle", r, c);
-        if (e.bstate & BUTTON4_PRESSED) emit("wheelup", r, c);
-        if (e.bstate & BUTTON5_PRESSED) emit("wheeldown", r, c);
+        if (e.kind == Terminal::MouseEvent::RELEASE && e.button != 2) held = nullptr;
         last_r = r;
         last_c = c;
     }
 
     std::map<std::string, wchar_t> last_wired;
-    bool dragging = false;
     const char *held = nullptr;     // the event a move means now, if a button is down
     int last_r = 0, last_c = 0;
 };
-
-// To move a few cells, curses may insert a whole line and then mend what moved
-// with it, down to the last row. The terminal is to show it only when mended;
-// one that does not know this mode ignores it.
-static void show_frame() {
-    auto say = [](const char *mode) { if (write(STDOUT_FILENO, mode, 8) < 0) {} };
-    say("\033[?2026h");
-    refresh();
-    say("\033[?2026l");
-}
 
 // Drawing happens in frames, not steps. A change waits up to FRAME_MS, so a
 // burst that settles within it is seen only settled, and it is drawn at once
@@ -277,33 +216,6 @@ static void show_frame() {
 static const double FRAME_MS = 16.0;
 static bool frame_due(bool undrawn, double waited_ms, int sleep_ms) {
     return undrawn && (sleep_ms < 0 || waited_ms + sleep_ms >= FRAME_MS);
-}
-
-// Clear the host-terminal area outside the centred viewport so stale terminal
-// content doesn't bleed through. Called once after initscr() when a smaller
-// --screen is requested.
-static void clear_outside_viewport(int off_row, int off_col, int eff_row, int eff_col) {
-    int actual_row, actual_col;
-    getmaxyx(stdscr, actual_row, actual_col);
-    if (off_row == 0 && off_col == 0
-        && eff_row == actual_row && eff_col == actual_col) return;
-    std::wstring blank(actual_col, L' ');
-    for (int r = 0; r < actual_row; ++r) {
-        if (r >= off_row && r < off_row + eff_row) {
-            // partial: blank only the columns outside [off_col, off_col+eff_col)
-            if (off_col > 0) {
-                std::wstring left((size_t)off_col, L' ');
-                mvaddwstr(r, 0, left.c_str());
-            }
-            int right_start = off_col + eff_col;
-            if (right_start < actual_col) {
-                std::wstring right((size_t)(actual_col - right_start), L' ');
-                mvaddwstr(r, right_start, right.c_str());
-            }
-        } else {
-            mvaddwstr(r, 0, blank.c_str());
-        }
-    }
 }
 
 // Input replay: read a previously-recorded trace and re-feed its triggers to
@@ -358,17 +270,11 @@ static int run_replay(const std::string &replay_path, int delay_ms,
 
     int host_row = 0, host_col = 0;
     if (!headless) {
-        initscr();
-        start_color();
-        raw();
-        noecho();
-        keypad(stdscr, TRUE);
-        timeout(0);
-        curs_set(0);
-
-        getmaxyx(stdscr, host_row, host_col);
+        terminal.open();
+        host_row = terminal.rows();
+        host_col = terminal.cols();
         if (host_row < rec_rows || host_col < rec_cols) {
-            endwin();
+            terminal.close();
             std::fprintf(stderr, "Terminal too small for replay: have %dx%d, need at least %dx%d (resize and retry)\n",
                          host_row, host_col, rec_rows, rec_cols);
             std::fclose(f);
@@ -383,13 +289,12 @@ static int run_replay(const std::string &replay_path, int delay_ms,
     srandom(rec_seed);
 
     Derivation w;
-    CursesDisplay curses_display;
     HeadlessDisplay headless_display;
     if (headless) {
         headless_display.resize(rec_rows, rec_cols);
         w.set_display(&headless_display);
     } else {
-        w.set_display(&curses_display);
+        w.set_display(&terminal);
     }
     // --trace PATH alongside --replay: write a fresh trace from the replay
     // session (forwards `cellwrite` events when --trace-cell is set).
@@ -425,7 +330,6 @@ static int run_replay(const std::string &replay_path, int delay_ms,
     int rep_off_row = (host_row - rec_rows) / 2;
     int rep_off_col = (host_col - rec_cols) / 2;
     w.set_render_offset(rep_off_row, rep_off_col);
-    if (!headless) clear_outside_viewport(rep_off_row, rep_off_col, rec_rows, rec_cols);
 
     auto take_replay_screenshot = [&]() {
         if (headless) return;  // step 6 will route to display->dump_*
@@ -492,16 +396,15 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         std::wstring line = zg::format_status_line(*cur_cfg, score_live,
                                                    static_cast<int>(events_processed),
                                                    0, rhs, rec_cols);
-        std::wstring blank(rec_cols, L' ');
-        mvaddwstr(rep_off_row, rep_off_col, blank.c_str());
-        mvaddwstr(rep_off_row, rep_off_col, line.c_str());
-        refresh();
+        terminal.blank(rep_off_row, rep_off_col, rec_cols);
+        terminal.print(rep_off_row, rep_off_col, line);
+        terminal.show();
     };
 
-    auto handle_key = [&](wint_t k) {
+    auto handle_key = [&](int k) {
         if (k == 27) { aborted = true; }
         else if (k == L' ') { paused = !paused; }
-        else if (k == KEY_F(12)) { take_replay_screenshot(); }
+        else if (k == Terminal::F0 + 12) { take_replay_screenshot(); }
         else if (k == L'+') { delay_ms = (delay_ms <= 1) ? 0 : delay_ms / 2; }
         else if (k == L'-') { delay_ms = (delay_ms == 0) ? 1 : std::min(5000, delay_ms * 2); }
     };
@@ -514,23 +417,17 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         // Pause loop: when paused, block until SPACE (resume) or n/RIGHT (step) or ESC
         while (!headless && paused && !aborted) {
             render_status("PAUSED");
-            timeout(-1);
-            wint_t k;
-            int r = wget_wch(stdscr, &k);
-            timeout(0);
-            if (r == ERR) continue;
-            if (k == L'n' || k == KEY_RIGHT) break;  // single-step
+            const int k = terminal.key(-1);
+            if (k == Terminal::NONE) continue;
+            if (k == L'n' || k == Terminal::RIGHT) break;  // single-step
             handle_key(k);
         }
         if (aborted) break;
 
         // Non-blocking input poll while running
         if (!headless) {
-            wint_t kch;
-            if (wget_wch(stdscr, &kch) != ERR) {
-                handle_key(kch);
-                if (aborted) break;
-            }
+            handle_key(terminal.key(0));
+            if (aborted) break;
         }
 
         if (std::strncmp(line, "program_load\t", 13) == 0) {
@@ -576,7 +473,7 @@ static int run_replay(const std::string &replay_path, int delay_ms,
             strtok_r(nullptr, "\t", &saveptr);       // step
             char *base = strtok_r(nullptr, "\t", &saveptr);
             if (base && *base && !headless) {
-                refresh();  // ensure any pending engine writes are visible
+                terminal.show();  // ensure any pending engine writes are visible
                 std::string b(base);
                 take_screenshot(b + "_replay.txt",
                                 rep_off_row, rep_off_col, rec_rows, rec_cols);
@@ -669,10 +566,8 @@ static int run_replay(const std::string &replay_path, int delay_ms,
 
     render_status(aborted ? "ABORTED" : "DONE");
     if (!headless) {
-        timeout(2000);  // brief pause so user sees final state
-        wint_t k;
-        wget_wch(stdscr, &k);
-        endwin();
+        terminal.key(2000);  // brief pause so user sees final state
+        terminal.close();
     }
     std::fclose(f);
     if (trace_out_fp) std::fclose(trace_out_fp);
@@ -754,7 +649,7 @@ int main(int argc, char *argv[]) {
                 "                       seeds; without a program, the one in the picture\n"
                 "  --save FILE          Go on from FILE if it is there, and leave a new one at the end\n"
                 "  --screen R,C         Constrain engine to RxC viewport (≤ actual terminal)\n"
-                "  --headless           Skip ncurses init/render (engine still runs)\n"
+                "  --headless           No terminal (engine still runs)\n"
                 "  --input STR          Headless: drive engine with STR (one trigger char per byte)\n"
                 "  --input @PATH        Headless: read trigger string from PATH (whitespace stripped)\n"
                 "                       Use `~` for SPACE (raw spaces are stripped for readability).\n"
@@ -944,22 +839,12 @@ int main(int argc, char *argv[]) {
 
     int row, col;
 
-    initscr();
-    start_color();
-    raw();
-    noecho();
-    curs_set(0);
-    refresh();
-    // Keys are read through a pad: reading from stdscr would redraw it first,
-    // on every step, whether or not a frame is due.
-    WINDOW *keys = newpad(1, 1);
-    keypad(keys, TRUE);  // Enable function keys like F12
+    terminal.open();
     Mouse mouse;
     std::deque<Placed> clicks;  // mouse events not yet stepped
 
     Derivation w;
-    CursesDisplay display;
-    w.set_display(&display);
+    w.set_display(&terminal);
     w.set_trace_file(trace_fp);
     w.set_stats_file(stats_fp);
     if (!watch_cells.empty()) {
@@ -973,12 +858,11 @@ int main(int argc, char *argv[]) {
     }
 
     // Compute viewport size + centering offset from --screen vs actual terminal
-    int actual_row, actual_col;
-    getmaxyx(stdscr, actual_row, actual_col);
+    const int actual_row = terminal.rows(), actual_col = terminal.cols();
     int eff_row = (screen_rows > 0) ? screen_rows : actual_row;
     int eff_col = (screen_cols > 0) ? screen_cols : actual_col;
     if (eff_row > actual_row || eff_col > actual_col) {
-        endwin();
+        terminal.close();
         std::fprintf(stderr, "%s%d,%d, exceeds actual terminal %dx%d; resize and retry\n",
                      (resuming ? "the picture, " : "--screen "), screen_rows, screen_cols, actual_row, actual_col);
         return 1;
@@ -986,7 +870,6 @@ int main(int argc, char *argv[]) {
     int off_row = (actual_row - eff_row) / 2;
     int off_col = (actual_col - eff_col) / 2;
     w.set_render_offset(off_row, off_col);
-    clear_outside_viewport(off_row, off_col, eff_row, eff_col);
 
     // Trace header: tool version, seed, viewport dimensions (constrained or actual)
     if (trace_fp) {
@@ -1098,7 +981,7 @@ int main(int argc, char *argv[]) {
         }
         if (!mouse.listen(cfg.mouse)) clicks.clear();
 
-        wint_t wch = L' ';
+        wchar_t wch = L' ';
 
         Grammar2D::Fired rule = {};  // Initialize fresh rule for each program
         // Restore preserved display info
@@ -1106,7 +989,7 @@ int main(int argc, char *argv[]) {
 
         auto draw_frame = [&]() {
             // print status using template system (row 0 of the centred viewport)
-            clear_status(off_row, off_col, col);
+            terminal.blank(off_row, off_col, col);
 
             // Render left part (template content)
             std::wstring left_content = render_statusline(
@@ -1138,17 +1021,17 @@ int main(int argc, char *argv[]) {
 
             // Display left content using wide character function
             if (max_left_width > 0) {
-                mvaddwstr(off_row, off_col, left_content.c_str());
+                terminal.print(off_row, off_col, left_content);
             }
 
             // Display right content (rule) - shift one char left to keep cursor on top row
             if (display_width > 0 && display_width < col) {
                 int start_col = col - display_width - 1;  // Shift one position left
                 if (start_col >= 0) {
-                    mvaddwstr(off_row, off_col + start_col, lhsa_truncated.c_str());
+                    terminal.print(off_row, off_col + start_col, lhsa_truncated);
                 }
             }
-            show_frame();
+            terminal.show();
         };
         bool undrawn = true;
         auto undrawn_since = std::chrono::steady_clock::now();
@@ -1174,7 +1057,7 @@ int main(int argc, char *argv[]) {
             }
             // Sound playing is now handled in the rule application section
 
-            // Sleep in wget_wch rather than spinning when there is nothing to
+            // Wait for a key rather than spin when there is nothing to
             // do; a keypress still wakes us at once.
             int sleep_ms = !clicks.empty() ? 0 : paused ? -1
                          : idle_timeout_ms(cfg, elapsed_counts, start, quiet);
@@ -1187,19 +1070,15 @@ int main(int argc, char *argv[]) {
                 }
             }
 
-            wtimeout(keys, sleep_ms);
-            int result = wget_wch(keys, &wch);
-            if (result == ERR) {
-                wch = ERR;
-            }
-            if (result == KEY_CODE_YES && wch == KEY_MOUSE) {
+            int key = terminal.key(sleep_ms);
+            if (key == Terminal::MOUSE) {
                 mouse.read(cfg.mouse, cfg, off_row, off_col, clicks);
-                result = ERR;
-                wch = ERR;
+                key = Terminal::NONE;
             }
+            wch = key;
             // A key goes ahead of queued mouse events, clocks after them.
             Placed click = {0, -1, -1};
-            if (result == ERR && !clicks.empty()) {
+            if (key == Terminal::NONE && !clicks.empty()) {
                 click = clicks.front();
                 clicks.pop_front();
                 wch = click.trig;
@@ -1207,10 +1086,10 @@ int main(int argc, char *argv[]) {
             const bool placed = click.trig != 0;
 
             // Track if this was real user input (not timing event)
-            bool user_input = (result != ERR) || placed;
+            bool user_input = key != Terminal::NONE || placed;
 
             //time lapse
-            if (wch == ERR && !placed) {
+            if (!user_input) {
                 wch = 0;
                 auto stop = std::chrono::steady_clock::now();
                 std::chrono::duration<double, std::milli> duration = stop - start;
@@ -1238,7 +1117,7 @@ int main(int argc, char *argv[]) {
 
             // Global screenshot feature (F12) - always available
             // Takes both plain text and colored screenshots
-            if(wch == KEY_F(12)) {
+            if(wch == Terminal::F0 + 12) {
                 draw_frame();  // the shot reads the terminal's copy
                 // Generate timestamp-based filenames
                 std::time_t t = std::time(nullptr);
@@ -1328,7 +1207,7 @@ int main(int argc, char *argv[]) {
     mouse.listen({});
     const bool saved = err || save_path.empty()
         || save_picture(save_path, w, prev_config, score, moves, paused);
-    endwin();
+    terminal.close();
     if (!saved) {
         std::fprintf(stderr, "Cannot write %s\n", save_path.c_str());
         err = 1;

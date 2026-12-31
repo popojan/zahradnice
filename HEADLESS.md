@@ -1,6 +1,6 @@
 # Headless mode
 
-Run the engine without ncurses. Drives the LLM-authoring loop ("edit
+Run the engine without a terminal. Drives the LLM-authoring loop ("edit
 rule → bash one-shot → read text → adjust") and removes the
 `pty.fork` shim previously needed to drive `--replay` from a
 non-interactive context.
@@ -31,7 +31,7 @@ printf 'B%.0s' {1..100} | ./zahradnice --headless --seed 42 programs/games/snake
 ## CLI
 
 ```
---headless              Skip ncurses init/render.
+--headless              No terminal.
 --input STR             Drive engine with STR (one byte per event).
                         Use `~` for SPACE (raw spaces are stripped).
 --input @PATH           Read trigger string from PATH (whitespace stripped).
@@ -242,14 +242,14 @@ stderr, with exit status 1: `#control F quit <why>`.
 
 Engine row 0 is reserved for the status line (game writes go through
 `wrap_row` which maps to rows 1..rows−1). Headless dumps overlay the
-captured status into row 0 — visually 1:1 with ncurses screenshots.
+captured status into row 0 — visually 1:1 with live screenshots.
 The dump includes `HEADLESS: <program> ev=<N> score=<N>` (or
 `REPLAY` for replay mode).
 
 ## Headless-only build (`zahradnice-headless`)
 
 ```sh
-make zahradnice-headless     # 76 KB; no ncurses, no SDL
+make zahradnice-headless     # no terminal, no SDL
 ./zahradnice-headless --input "BBBB" --seed 42 prog/x.cfg
 ```
 
@@ -270,7 +270,7 @@ reported on stderr.
 ```sh
 # 200 random runs: which looks (character, colours) are on the final screens, in how many runs
 tools/sweep.py snake.cfg '3 (w (0 3)*18 a 0 3)*20-60' --until 3 --seeds 200 --expect G=0
-# keys in, picture out, on the curses binary (tmux; PNG needs PIL)
+# keys in, picture out, on the real binary (tmux; PNG needs PIL)
 tools/shot.py programs/games/mines.cfg -k 'aad' -o mines.png
 ```
 

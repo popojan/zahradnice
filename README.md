@@ -8,7 +8,6 @@ fun with type-0 grammars (or something like that)
 
 * ascii
 * 8 color terminal
-* ncursesw (wide character ncurses)
 * SDL2_mixer
 * zlib
 

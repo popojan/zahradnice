@@ -1,0 +1,68 @@
+#pragma once
+
+#include "display.h"
+#include <deque>
+#include <string>
+#include <vector>
+
+// The terminal, without curses: a buffer of cells of which only differences are
+// sent, and keys decoded. For anything that speaks like xterm, in UTF-8.
+class Terminal : public Display {
+public:
+    // What key() returns besides characters. The numbers are those of curses,
+    // for programs use some of them as triggers.
+    enum Key {
+        NONE = -1, DOWN = 0x102, UP, LEFT, RIGHT, HOME, BACKSPACE, F0,
+        DEL = 0x14A, INS, PAGE_DOWN = 0x152, PAGE_UP, END = 0x168, BACK_TAB = 0x161,
+        MOUSE = 0x199, RESIZE
+    };
+    struct MouseEvent {
+        enum Kind { PRESS, RELEASE, MOVE } kind;
+        int button;     // 1 left, 2 middle, 3 right, 4 wheel up, 5 wheel down
+        int r, c;
+    };
+
+    void open();
+    void close();
+    int rows() const { return rows_; }
+    int cols() const { return cols_; }
+
+    void put(int r, int c, wchar_t ch, int color_slot, int attrs) override;
+    void register_pair(int slot, char fore, char back) override;
+    void set_offset(int dr, int dc) override { offset_row = dr; offset_col = dc; }
+    void clear() override;
+    void print(int r, int c, const std::wstring& s);
+    void blank(int r, int c, int n) { print(r, c, std::wstring(n > 0 ? n : 0, L' ')); }
+    std::wstring line(int r, int c, int n) const;     // as drawn, trailing blanks cut
+    void show();
+
+    // Wait up to `ms`, or without end if negative.
+    int key(int ms);
+    std::deque<MouseEvent> mouse;                     // what a MOUSE key stands for
+    void listen_mouse(bool buttons, bool drag);
+
+private:
+    struct Cell {
+        wchar_t ch;                                   // 0: right half of a wide one
+        short slot, attrs;
+        bool operator==(const Cell& o) const { return ch == o.ch && slot == o.slot && attrs == o.attrs; }
+    };
+    static constexpr Cell BLANK = {L' ', 0, 0};
+    static constexpr Cell UNKNOWN = {L'\1', 0, 0};     // on no screen
+    struct Pair { char fore, back; };
+
+    void set(int r, int c, wchar_t ch, int slot, int attrs);
+    void enter();
+    void measure();
+    void send(const std::string& s);
+    bool more(int ms);                                // is there a byte in `in`, or soon
+    int escape();
+
+    int rows_ = 0, cols_ = 0, offset_row = 0, offset_col = 0;
+    std::vector<Cell> want, have;
+    std::vector<Pair> pairs;
+    bool stale = true;                                // nothing is known of the screen
+    bool ended = false;                               // no more keys will come
+    bool buttons_ = false, drag_ = false;
+    std::string in;
+};

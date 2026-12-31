@@ -1,7 +1,7 @@
 CXX = g++
 STD = -std=c++20
-ENGINE_SRCS = src/zahradnice.cpp src/sample.cpp src/display_curses.cpp
-ENGINE_LIBS = -lz -lncursesw -lSDL2_mixer
+ENGINE_SRCS = src/zahradnice.cpp src/sample.cpp src/terminal.cpp
+ENGINE_LIBS = -lz -lSDL2_mixer
 
 SIZE_FLAGS = -Os -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti -fmerge-all-constants -flto
 SIZE_LDFLAGS = -Wl,--gc-sections
@@ -103,7 +103,7 @@ build/check.o: src/check/check.cpp src/grammar.h | build
 	$(CXX) $(STD) -O2 -c $< -o $@
 
 zahradnice-check: build/check.o build/libgrammar-speed.a
-	$(CXX) $(STD) -O2 $^ -o $@ -lncursesw -lz
+	$(CXX) $(STD) -O2 $^ -o $@ -lz
 
 clean:
 	rm -rf build zahradnice
@@ -124,9 +124,13 @@ clean:
 TESTS := $(shell find tests -name '*.input' 2>/dev/null | sort)
 
 .PHONY: test test-dumps test-idle test-menu test-lint test-params test-trace \
-        test-control test-stream test-matcher test-clocks test-mouse test-games test-picture test-tools update-tests
+        test-control test-stream test-matcher test-clocks test-mouse test-games test-picture test-tools test-terminal update-tests
 
-test: test-dumps test-idle test-menu test-lint test-params test-trace test-control test-stream test-matcher test-clocks test-mouse test-games test-picture test-tools
+test: test-dumps test-idle test-menu test-lint test-params test-trace test-control test-stream test-matcher test-clocks test-mouse test-games test-picture test-tools test-terminal
+
+# Keys, wide characters, resizing, leaving: see tests/terminal.py.
+test-terminal: zahradnice
+	@python3 tests/terminal.py ./zahradnice
 
 # tools/sweep.py and tools/shot.py: see tests/tools.py.
 test-tools: zahradnice-headless zahradnice

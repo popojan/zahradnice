@@ -104,7 +104,7 @@ with tempfile.TemporaryDirectory() as d:
     got = applies(trace)
     check('drag-is-a-line', [g[1:3] for g in got] == want and all(g[0] == 'm' for g in got), got)
 
-    # strokes sent whole, on either button: curses may bundle their events
+    # strokes sent whole, on either button
     with open(prog, 'w') as f:
         f.write(FIELD % '#mouse right c\n#mouse rightdrag c\n' + "==.bA20\n==.cC20\n@@@\n")
     child = Child(CURSES, [prog, '--seed', '1', '--trace', trace])
@@ -145,11 +145,10 @@ with tempfile.TemporaryDirectory() as d:
         cells = re.findall(rb'\x1b\[13;(?:40|41)H(?:\x1b[\[(][0-9;]*[a-zA-Z])*(.)', child.log)
     finally:
         child.stop()
-    check('burst-drawn-settled', cells[:1] == [b'S'] and cells[-1:] == [b'9']
+    check('burst-drawn-settled', cells[-1:] == [b'9']
           and not set(cells) & {b'%d' % i for i in range(1, 9)}, cells)
 
-    # curses may shift half the screen to move a few cells, then mend it: all of
-    # a frame has to come between "hold the picture" and "show it"
+    # all of a frame has to come between "hold the picture" and "show it"
     child = Recorder(CURSES, [os.path.abspath('programs/math/galton.cfg'), '--seed', '1'])
     try:
         time.sleep(2.5)
@@ -159,9 +158,7 @@ with tempfile.TemporaryDirectory() as d:
     first = log.find(b'\x1b[?2026h')
     frames = log[first:log.rfind(b'\x1b[?2026l')].split(b'\x1b[?2026h')[1:]
     loose = b''.join(f.split(b'\x1b[?2026l')[1] for f in frames[:-1])
-    shifts = len(re.findall(rb'\x1bM|\x1b\[\d*[LMST]', log))
-    check('frames-shown-whole', len(frames) > 50 and shifts > 0 and not loose,
-          (len(frames), shifts, loose[:80]))
+    check('frames-shown-whole', len(frames) > 50 and not loose, (len(frames), loose[:80]))
 
     # one stroke through a program that hands over at its first cell
     wires = '#mouse left g\n#mouse drag g\n'
