@@ -36,14 +36,14 @@ CASES = [
 
 def run(prog, inp, name, *more):
     p = subprocess.run([BIN, *([prog] if prog else []), '--input', '@-', '--trace', name + '.trace',
-                        '--save', name + '.pic', '--dump-screen', '-.ansi', *more],
+                        '--save', name + '.pic', '--dump-screen', name + '.ansi', *more],
                        input=inp, capture_output=True, text=True, cwd=REPO)
     if p.returncode:
         return 'exit %d: %s' % (p.returncode, p.stderr.strip()), None, None
     with open(name + '.trace', encoding='utf-8') as f:
         steps = [l for l in f if l.startswith('apply')]
-    with open(name + '.pic', encoding='utf-8') as f:
-        return steps, f.read(), p.stdout
+    with open(name + '.pic', encoding='utf-8') as f, open(name + '.ansi', encoding='utf-8') as shot:
+        return steps, f.read(), shot.read()
 
 
 def colours(ansi):

@@ -381,6 +381,10 @@ int run_headless_input(const HeadlessOptions& given) {
         dump_screen_by_ext(disp, opts.dump_path);
     }
 
+    if (std::ferror(out.get())) {
+        std::cerr << "Cannot write to stdout" << std::endl;
+        return 1;
+    }
     if (trace_fp) std::fclose(trace_fp);
     if (stats_fp) std::fclose(stats_fp);
     if (!filter) std::cerr << "Headless run: " << events
