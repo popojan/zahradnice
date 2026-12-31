@@ -23,5 +23,5 @@ root() {  # name, command, then file:place pairs
     chmod +x "run-$n"
     echo "$n: root file system, tar and gzip -9: $(gzip -9nc "$w/$n.tar" | wc -c)"
 }
-root zahradnice /bin/zahradnice zahradnice:bin/zahradnice terminfo:etc/terminfo/x/xterm-256color
+root zahradnice /bin/zahradnice zahradnice:bin/zahradnice
 root lua /bin/lua lua:bin/lua sh-stty:bin/sh sh-stty:bin/stty

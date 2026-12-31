@@ -21,17 +21,19 @@ about. It is proven, not estimated: the contest's tests are run in it, no networ
 
 | | binary, gzip | with it | **root, tar.gz** |
 |---|---|---|---|
-| zahradnice, games | 275,648 | terminfo 2,103 | **278,047** |
-| Lua 5.4.8, games | 150,824 | `sh` and `stty` 82,385 | **233,444** |
+| zahradnice, games | 177,112 | nothing | **177,247** |
+| Lua 5.4.8, games | 150,824 | `sh` and `stty` 82,386 | **233,444** |
 | zahradnice-headless, filters | 146,194 | nothing | not packed |
 | Lua 5.4.8, filters | 150,824 | nothing | not packed |
 
-Lua uses no ncurses. The games write escape codes themselves and call `stty` for raw keys; the
-readline and tinfo of a distribution's `lua` serve its interactive prompt only. The
-engine had 492,536 until it was rid of C++ streams, of zlib's compressor and of the demangler that
-libstdc++ links to report a stray exception. What is left, by the linker map, before compression:
-ncurses 197 kB, the engine 114, libc 89, containers and strings 55, zlib 43, the unwinder 35, the rest of
-libstdc++ 24.
+Lua uses no ncurses: the games write escape codes themselves and call `stty` for raw keys. Since
+2026-12-31 the engine does the same, without the `stty`. On that day it went from 492,536 through
+278,047 (no C++ streams, no compressor of zlib, no demangler of libstdc++) to 177,247 (no ncurses).
+
+**Lua's number is not its minimum.** Nobody worked on it as on the engine's: the shell is there only
+because `os.execute` starts one, and a tiny program in its place that sets the terminal would bring Lua near
+its bare 150,824. By the definition above that would be fair. So the two are equal for all we know,
+and whoever puts in the next day of work is ahead.
 
 ## P, the programs
 
@@ -42,16 +44,15 @@ libstdc++ 24.
 ## The verdict
 
 Languages cross at N = (S₁ − S₂) / (p₂ − p₁), p being bytes per further program. If the smaller runtime
-also has the shorter programs there is no crossing. From the pilot: 44,603 / 120 ≈ 370 games,
-against bare Lua ≈ 450: an extrapolation from two games, and only for authors who write each game
-in plain Lua.
+also has the shorter programs there is no crossing, and in the pilot zahradnice has both. Should Lua
+come down to its bare 150,824, the crossing would be at about 26,000 / 120 ≈ 220 games.
 
 **What needs no contest.** Lua may carry a zahradnice interpreter as a library of *c* bytes and use
 zahradnice's own programs from then on. So with the best authors Lua's total is at most
 S(Lua) + *c* + P(zahradnice), whatever the tasks, and zahradnice can win in the long run only if
-**S(zahradnice) < S(Lua) + c**. Now 278,047 against 233,444 + *c*. The core of the engine is 21 kB of
-gzipped C++, so *c* is very likely below the 44,603 that are missing, and zahradnice loses at every N.
-One program, the interpreter in Lua, decides that; a smaller runtime (ncurses) could turn it.
+**S(zahradnice) < S(Lua) + c**. With the numbers of the table it does; against bare Lua it would take a *c*
+above some 26 kB, and the core of the engine is 21 kB of gzipped C++. One program, the interpreter in
+Lua, would tell.
 A contest is still needed for what theory cannot give: how much shorter the programs are, *p*.
 
 Give p an interval, by resampling the tasks, and N the interval that follows from it.

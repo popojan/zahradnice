@@ -117,14 +117,14 @@ Measured 2026-12-31, bytes, `gzip -9`:
 |---|---|
 | engine, curses / headless, dynamic | 70,609 / 53,876 |
 | gawk / liblua 5.4, dynamic | 459,350 / 140,541 |
-| all a game needs on a bare kernel, zahradnice / Lua | 278,047 / 233,444 |
+| all a game needs on a bare kernel, zahradnice / Lua | 177,247 / 233,444 |
 | `primes.cfg`, as is / without comments | 2,866 / 1,669 |
 | `snake.cfg` / `tetris.cfg`, without comments | 1,096 / 2,381 |
 | primes to 1000 in awk / Python, not compressed | 70 / 66 |
 
 - That `primes.cfg` shrinks to a third is no merit: it has 416 similar rules. Only the final size counts.
 - The verdict hangs on the boundary. Main binaries alone say the engine is half of Lua; linked
-  statically, with everything a game needs, it is a fifth larger. Only the latter is a fair count:
+  statically it was twice Lua, and a day of work made it smaller. Count everything a game needs:
   `experiments/size-contest/METHOD.md`.
 - **A break-even point need not exist.** Totals are lines, *interpreter + N × mean program*. They
   cross only if the larger interpreter has the shorter programs.

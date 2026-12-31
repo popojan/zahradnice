@@ -6,7 +6,7 @@ zah() {
   Z="-std=c++20 -fno-exceptions -fno-rtti"
   cp -r /b/src /w/z; cd /w/z
   G="grammar.cpp picture.cpp display_headless.cpp status.cpp headless_runner.cpp"
-  g++ $Z $F -I/b/stub zahradnice.cpp sample.cpp display_curses.cpp $G -o /b/out/zahradnice -lz -lncursesw 2>&1 | grep -v 'serial\|note:' 
+  g++ $Z $F -I/b/stub zahradnice.cpp sample.cpp terminal.cpp $G -o /b/out/zahradnice -lz 2>&1 | grep -v 'serial\|note:' 
   g++ $Z $F headless_main.cpp $G -o /b/out/zahradnice-headless -lz 2>&1 | grep -v 'serial\|note:'
 }
 lua() {
@@ -22,5 +22,4 @@ bb() {
   strip busybox; cp busybox /b/out/sh-stty; ./busybox | tail -2
 }
 [ $# = 0 ] && set -- zah lua bb; for x; do $x & done; wait
-cp /etc/terminfo/x/xterm-256color /b/out/terminfo 2>/dev/null || find / -name 'xterm-256color' 2>/dev/null
 for f in /b/out/*; do echo "$(basename $f) $(wc -c <$f) gz $(gzip -9nc $f | wc -c)"; done
