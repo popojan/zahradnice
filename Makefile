@@ -136,6 +136,7 @@ test-matcher: zahradnice-headless
 # phase to quiescence from one byte. See tests/stream_input.py.
 test-stream: zahradnice-headless
 	@python3 tests/stream_input.py ./zahradnice-headless
+	@python3 tests/filter.py ./zahradnice-headless
 
 # #control actions and #program switching, which the headless runner used to
 # apply and then discard. See tests/control_actions.py.

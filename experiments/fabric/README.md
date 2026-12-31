@@ -251,6 +251,12 @@ it is 255 events per sample and 100 % from about the thousandth sample on (loom
 +5, `B` is synapse +2 and was the build anchor — so the generator asserts every marker glyph
 against the synapse alphabet.
 
+**The same, in a pipe:** `filter.cfg` (`PIPE=1 python3 gen_keep_free.py`) reads eight bits, prints its answer, and
+only then reads the label, `0`, `1` or `.` for none; what to learn is up to the stream. XOR of two bits and equality
+of two others are both above 98 % within 2500 records (`tests/filter.py`, usage in `HEADLESS.md`, "Filters"). The one
+change to the fabric: the last bit plants the readout. The rows may all have failed before it, and the fabric with its
+own dice then answers early, but in a pipe the unread bits would slide into the next record and nothing is learned.
+
 **The same, explained:** `./zahradnice experiments/fabric/annotated.cfg` (36 × 80; in the menu as
 Fabric, annotated; `NOTES=1 python3 gen_keep_free.py` writes it). Beside every row stands what it says
 (`b1 ∧ ¬b2 yes 5`), a marker shows the stage — deal, count, decide, teach — and a strip keeps the last

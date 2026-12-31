@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""A program that prints is a filter: its clocks run until nothing applies, then it
+reads a key, and stdout is what it prints and nothing else.
+
+usage: tests/filter.py [path-to-zahradnice-headless]
+"""
+
+import os
+import random
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BINARY = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, 'zahradnice-headless'))
+DEMO = os.path.join(REPO, 'demos', '11-filter.cfg')
+FABRIC = os.path.join(REPO, 'experiments', 'fabric', 'filter.cfg')
+failures = []
+
+
+def check(label, got, want):
+    ok = got == want
+    print('%s %s%s' % ('PASS' if ok else 'FAIL', label, '' if ok else ': got %r, want %r' % (got, want)))
+    if not ok:
+        failures.append(label)
+
+
+def run(cfg, keys, *flags):
+    p = subprocess.run([BINARY, cfg, '--seed', '1', *flags], input=keys, capture_output=True, text=True, timeout=60)
+    return p.stdout, p.stderr
+
+
+def main():
+    check('a filter prints its answers and nothing else', run(DEMO, '(()()).\n((). )(. () .'),
+          ('balanced\nno\nno\nbalanced\n', ''))
+    check('spelled-out input ticks by hand, and is still heard', run(DEMO, None, '--input', 'T()T.')[0], 'balanced\n')
+    check('--until does not stop at a print', run(DEMO, None, '--input', 'T()T.(.T.', '--until', 'T')[0],
+          'balanced\nno\nbalanced\n')
+    out = run(DEMO, '().((', '--dump-screen', '-.txt')[0]
+    check('a dump asked for comes after the answers', (out[:9], '|((_' in out), ('balanced\n', True))
+
+    # the answer is out before the next key is there
+    p = subprocess.Popen([BINARY, DEMO], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    talk = []
+    for ask in ('().', '(.', '.'):
+        p.stdin.write(ask)
+        p.stdin.flush()
+        talk.append(p.stdout.readline())
+    p.stdin.close()
+    check('question and answer', (talk, p.wait(timeout=10)), (['balanced\n', 'no\n', 'balanced\n'], 0))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        def program(name, text):
+            path = os.path.join(tmp, name)
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(text)
+            return path
+
+        # never settles, never reads; ends with its reader
+        p = subprocess.Popen([BINARY, program('yes.cfg', '#timing T 0\n#control Y print áno ✓\\n\n^\n^acc\n=YaTb\n=YbTa\n@@@\n')],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8')
+        lines = [p.stdout.readline() for _ in range(3000)]
+        p.stdout.close()
+        check('a program that never settles generates', (set(lines), p.wait(timeout=10)), ({'áno ✓\n'}, -13))
+        p.stdin.close()
+
+        # 100 ms and 250 ms, five and two rewrites to do, then a key
+        clocks = program('clocks.cfg', '#timing M 100\n#timing B 250\n#control m print m\n#control b print B\n#control k print k\n'
+                         '^\n^1cc\n^6ll\n' + ''.join('=m%dM%d\n@@@\n' % (i, i + 1) for i in range(1, 5))
+                         + '=b6B7\n=b7B8\n=k8k9\n@@@\n')
+        check('clocks tick in the order of their intervals', run(clocks, 'k')[0], 'mmBmmBk')
+
+        # taught through the pipe, then asked by another run that starts from its picture
+        rng = random.Random(5)
+        bits = [''.join(rng.choice('01') for _ in range(8)) for _ in range(2500)]
+        for name, label in (('b1 xor b2', lambda b: str(int(b[0] != b[1]))), ('b3 = b7', lambda b: str(int(b[2] == b[6])))):
+            jobs.append((name, label, bits, os.path.join(tmp, name.replace(' ', '') + '.ansi')))
+        with ThreadPoolExecutor(2) as pool:
+            for name, answers, asked in pool.map(learn, jobs):
+                check('one answer a record, %s' % name, len(answers), len(bits))
+                check('%s is learned' % name, sum(answers[-500:]) >= 490 or sum(answers[-500:]), True)
+                check('%s is kept in the picture' % name, sum(asked) >= 250 or sum(asked), True)
+
+    print('----\nfilter: %s' % ('FAILED (%d)' % len(failures) if failures else 'all passed'))
+    return 1 if failures else 0
+
+
+jobs = []
+
+
+def learn(job):
+    name, label, bits, picture = job
+    said = run(FABRIC, ''.join('%s %s\n' % (b, label(b)) for b in bits), '--screen', '36,30', '--save', picture)[0].split()
+    every = [format(x, '08b') for x in range(256)]
+    asked = run(FABRIC, ''.join(b + ' .\n' for b in every), '--from', picture)[0].split()
+    return name, [s == label(b) for s, b in zip(said, bits)], [s == label(b) for s, b in zip(asked, every)]
+
+
+if __name__ == '__main__':
+    sys.exit(main())
