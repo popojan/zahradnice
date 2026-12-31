@@ -879,14 +879,8 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    // Headless defaults: stdin → triggers, stdout → screen dump. Both
-    // gated by isatty so an interactive TTY doesn't accidentally hang
-    // (input) or get garbage-painted (output gets ANSI).
-    if (headless && input_arg.empty() && replay_path.empty()
-        && !isatty(STDIN_FILENO)) {
-        input_arg = "@-";
-    }
-    if (headless && dump_screen_path.empty()) dump_screen_path = "-";
+    // Without --replay the runner picks the defaults: they depend on the program.
+    if (headless && !replay_path.empty() && dump_screen_path.empty()) dump_screen_path = "-";
 
     if (!replay_path.empty()) {
         return run_replay(replay_path, replay_delay, snapshot_steps,
@@ -894,7 +888,7 @@ int main(int argc, char *argv[]) {
                           dump_screen_path, param_overrides);
     }
 
-    if (headless && !input_arg.empty()) {
+    if (headless) {
         zg::HeadlessOptions opts;
         if (seen_positional || (from_path.empty() && save_path.empty()))
             opts.config_path = resolve_program_path(config, "");
@@ -913,13 +907,7 @@ int main(int argc, char *argv[]) {
         return zg::run_headless_input(opts);
     }
 
-    if (headless) {
-        std::cerr << "--headless requires --replay, --input, or piped stdin "
-                  << "(for tick-driven programs, e.g. `printf 'B%.0s' {1..100} | ./zahradnice --headless prog`)\n";
-        return 1;
-    }
-
-    if (!input_arg.empty() && !headless) {
+    if (!input_arg.empty()) {
         std::cerr << "--input requires --headless (live keyboard mode is the default)\n";
         return 1;
     }

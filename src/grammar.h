@@ -420,6 +420,9 @@ namespace zg {
     std::string resolve_program_path(const std::string& program_path,
                                      const std::string& current_config);
 
+    // Is `action` a `print`? Then `text` is what it says, `\n` being a new line.
+    bool print_text(const std::string& action, std::string& text);
+
     // Where `quit`, `reset` or `return [path]` leads from program `config`:
     // a program, or "quit"; empty for an action that stays. `home` is the
     // program the run began with. Nothing remembers who launched whom.

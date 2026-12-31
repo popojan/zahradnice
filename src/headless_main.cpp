@@ -9,7 +9,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
-#include <unistd.h>
 
 int main(int argc, char* argv[]) {
     setlocale(LC_ALL, "");
@@ -35,6 +34,10 @@ int main(int argc, char* argv[]) {
         if (a == "-h" || a == "--help") {
             std::cout <<
                 "Usage: zahradnice-headless PROGRAM [options]\n"
+                "\n"
+                "A program that declares `#control <c> print <text>` is a filter: it runs until\n"
+                "nothing applies, then reads its next key from stdin; stdout is what it prints.\n"
+                "\n"
                 "  --input STR | @PATH | @-  trigger sequence (one byte/event; ~=SPACE)\n"
                 "                            default: read stdin if not a TTY\n"
                 "  --stream                  read trigger bytes from stdin as they arrive;\n"
@@ -46,7 +49,8 @@ int main(int argc, char* argv[]) {
                 "                            with the same --seed has to equal\n"
                 "  --screen R,C              viewport (default 24,80)\n"
                 "  --max-steps N             stop after N applied rules\n"
-                "  --dump-screen PATH        write final screen (default `-` = stdout)\n"
+                "  --dump-screen PATH        write final screen (default `-` = stdout,\n"
+                "                            or none for a program that prints)\n"
                 "                            `-.ansi`/`-.txt` force stdout format\n"
                 "  --scan                    match by full rescan, the slow reference\n"
                 "  --from FILE               start from a picture, not from the seeds\n"
@@ -103,19 +107,10 @@ int main(int argc, char* argv[]) {
         std::cerr << "missing program path\n";
         return 1;
     }
-    if (opts.stream) {
-        if (!opts.input_arg.empty()) {
-            std::cerr << "--stream takes its bytes from stdin; drop --input\n";
-            return 1;
-        }
-    } else {
-        if (opts.input_arg.empty() && !isatty(STDIN_FILENO)) opts.input_arg = "@-";
-        if (opts.input_arg.empty()) {
-            std::cerr << "no input source (pipe stdin or pass --input STR / @PATH)\n";
-            return 1;
-        }
+    if (opts.stream && !opts.input_arg.empty()) {
+        std::cerr << "--stream takes its bytes from stdin; drop --input\n";
+        return 1;
     }
-    if (opts.dump_path.empty()) opts.dump_path = "-";
 
     return zg::run_headless_input(opts);
 }

@@ -45,7 +45,8 @@ printf 'B%.0s' {1..100} | ./zahradnice --headless --seed 42 programs/games/snake
                           `*.ansi`    → file, ANSI
                           everything else → file, plain text
                         Default in headless mode: `-` (stdout).
-                        Suppress with `>/dev/null`.
+                        Suppress with `>/dev/null`. A filter dumps nothing
+                        unless asked, see "Filters".
 --from FILE             Start from a picture instead of the seeds; it brings its
                         own size, and its program if none is given.
 --save FILE             Go on from FILE if it is there; leave a new one at the end.
@@ -143,7 +144,8 @@ or `--replay PATH`.
 ```
 
 Rejected:
-- `--headless` without `--replay` and without `--input` (no input source).
+- `--headless` on a terminal without `--replay` and without `--input` (no input
+  source), unless the program is a filter.
 - `--input` with `--replay` (two input sources).
 - `--input` without `--headless` (live mode uses keyboard).
 
@@ -188,6 +190,40 @@ used to approximate with over-long budgets — and a budget that came out
 short corrupted a protocol silently. A trigger that never quiesces is cut
 by `--max-steps`, or by a 10⁷-application guard with an error. Both flags
 are exercised by `tests/stream_input.py` (`make test-stream`).
+
+## Filters
+
+A program that declares `#control <c> print <text>` is a unix filter:
+
+```sh
+echo '(()()). ((). ' | ./zahradnice-headless demos/11-filter.cfg
+# balanced
+# no
+```
+
+- Its `#timing` clocks run by themselves, in the order of their intervals but
+  without waiting. When no clock has anything left to do, stdout is flushed and
+  the next key is read from stdin: a byte is a key, whitespace is skipped, `~` is
+  SPACE. End of input ends the run.
+- A program whose clocks never run out of work never reads. It is a generator,
+  for `| head`. An immediate clock (`#timing T 0`) that never settles leaves no
+  turn to the others either, since rewriting takes no time here.
+- stdout is what the rules print. The screen is dumped only if `--dump-screen`
+  asks, and there is no summary on stderr.
+- `--input` and `--stream` spell the ticks out as ever; rules still print.
+
+Read the whole record before answering. A program that answers as soon as it can
+leaves the rest of the record to be taken for the next one.
+
+The learning fabric (`experiments/fabric/filter.cfg`) takes eight bits and a label,
+answers before it reads the label, and keeps what it learned in a picture:
+
+```sh
+./zahradnice-headless experiments/fabric/filter.cfg --screen 36,30 --save xor.ansi < train.txt
+echo '01101011 .' | ./zahradnice-headless experiments/fabric/filter.cfg --from xor.ansi
+```
+
+`tests/filter.py` (`make test-stream`) covers all of this.
 
 ## Status row in dumps
 

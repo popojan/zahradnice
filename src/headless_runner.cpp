@@ -2,13 +2,17 @@
 #include "picture.h"
 #include "status.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cctype>
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <sstream>
+#include <tuple>
+#include <vector>
 #include <unistd.h>
 
 namespace zg {
@@ -63,9 +67,6 @@ int run_headless_input(const HeadlessOptions& given) {
         opts.cols = picture.cols;
         if (opts.config_path.empty()) opts.config_path = picture.program;
     }
-    std::string input_str;
-    if (!opts.stream && !prepare_input_string(opts.input_arg, input_str)) return 1;
-
     const std::string initial_config = opts.config_path;
 
     // Re-parsed on every entry rather than cached the way the curses front end
@@ -85,6 +86,25 @@ int run_headless_input(const HeadlessOptions& given) {
         std::cerr << "Cannot load program: " << initial_config << std::endl;
         return 1;
     }
+
+    // A program that prints is a filter: stdout is its own, and unless the input
+    // is spelled out, its clocks run by themselves and stdin holds only keys.
+    std::string text;
+    bool prints = false;
+    for (const auto& [ch, action] : cfg.engine_actions) prints |= print_text(action, text);
+    const bool filter = prints && !opts.stream && opts.input_arg.empty();
+    if (!prints && opts.dump_path.empty()) opts.dump_path = "-";
+    std::string input_str;
+    if (!filter && !opts.stream) {
+        if (opts.input_arg.empty() && !isatty(STDIN_FILENO)) opts.input_arg = "@-";
+        if (opts.input_arg.empty()) {
+            std::cerr << "no input source (pipe stdin or pass --input STR / @PATH)" << std::endl;
+            return 1;
+        }
+        if (!prepare_input_string(opts.input_arg, input_str)) return 1;
+    }
+    // A stream of its own: the screen dump makes stdout a wide one.
+    std::unique_ptr<FILE, int (*)(FILE*)> out(fdopen(dup(STDOUT_FILENO), "w"), std::fclose);
 
     int actual_seed = (opts.seed == 0) ? static_cast<int>(time(0)) : opts.seed;
     srand(actual_seed);
@@ -144,12 +164,13 @@ int run_headless_input(const HeadlessOptions& given) {
     // of the last one (the closed loop that --input cannot give). Whitespace
     // is skipped either way, so a stream may be written line by line.
     auto next_trig = [&](wchar_t& t) -> bool {
-        if (opts.stream) {
+        if (opts.stream || filter) {
             int c;
+            std::fflush(out.get());
             while ((c = std::fgetc(stdin)) != EOF) {
                 if (std::isspace(c)) continue;
                 ++ip;
-                t = static_cast<wchar_t>(static_cast<unsigned char>(c));
+                t = c == '~' ? L' ' : static_cast<wchar_t>(c);
                 return true;
             }
             exhausted = true;
@@ -161,6 +182,33 @@ int run_headless_input(const HeadlessOptions& given) {
         }
         exhausted = true;
         return false;
+    };
+    // A filter's clocks tick in the order of their intervals, but rewriting takes
+    // no time and nobody waits: when none has anything left to do, a key is read.
+    struct Clock { double due, every; wchar_t key; bool idle; };
+    std::vector<Clock> clocks;
+    uint64_t seen = 0;
+    auto tick = [&](wchar_t& t) -> bool {
+        if (w.get_event_step() != seen) {
+            seen = w.get_event_step();
+            for (auto& c : clocks) c.idle = false;
+        }
+        Clock* next = nullptr;
+        for (auto& c : clocks)
+            if (!c.idle && (!next || std::tie(c.due, c.every) < std::tie(next->due, next->every))) next = &c;
+        if (!next) return false;
+        const double now = next->due;
+        for (auto& c : clocks) c.due = std::max(c.due, now);
+        next->due = now + next->every;
+        next->idle = true;              // until something is rewritten
+        t = next->key;
+        return true;
+    };
+    // Said at once, and no reason to leave the loop as other actions are.
+    auto say = [&](const Grammar2D& g, Grammar2D::Rule& rule) {
+        if (!rule.engine_action || !print_text(g.getEngineAction(rule.sound), text)) return;
+        std::fwrite(text.data(), 1, text.size(), out.get());
+        rule.engine_action = false;
     };
     // `@R,C;` before a trigger gives it a place, as a mouse event would. Read
     // only by programs that declare #mouse; elsewhere `@` is a plain key.
@@ -214,8 +262,14 @@ int run_headless_input(const HeadlessOptions& given) {
         Grammar2D::Rule rule = {};
         rule.lhsa = last_lhsa;
 
+        clocks.clear();
+        if (filter)
+            for (const auto& [key, every] : g.timing_chars) clocks.push_back({every, every, key, false});
+        // Equal intervals in a fixed order, not the hash table's.
+        std::sort(clocks.begin(), clocks.end(), [](const Clock& a, const Clock& b) { return a.key < b.key; });
+
         wchar_t trig;
-        while (next_trig(trig)) {
+        while (tick(trig) || next_trig(trig)) {
             if (opts.reseed_after && ip == opts.reseed_after + 1) srandom(actual_seed);
             int at_r = -1, at_c = -1;
             if (trig == L'@' && !g.mouse.empty() && !next_place(trig, at_r, at_c)) return 1;
@@ -233,7 +287,7 @@ int run_headless_input(const HeadlessOptions& given) {
             rule.engine_action = false;
             bool applied = placed ? w.step_at(trig, at_r, at_c, score, &rule, src)
                                   : w.step(trig, score, &rule, src);
-            if (applied) last_lhsa = rule.lhsa;
+            if (applied) { last_lhsa = rule.lhsa; say(g, rule); }
             // --until: a trigger in the set is re-fed while it applies something,
             // so one byte means "this phase, to quiescence" -- the run-until-no-
             // rule-applies the harnesses used to approximate with over-long
@@ -254,7 +308,7 @@ int run_headless_input(const HeadlessOptions& given) {
                     rule.load = false;
                     rule.engine_action = false;
                     applied = w.step(trig, score, &rule, src);
-                    if (applied) last_lhsa = rule.lhsa;
+                    if (applied) { last_lhsa = rule.lhsa; say(g, rule); }
                 }
             }
             if (!applied) {
@@ -318,6 +372,7 @@ int run_headless_input(const HeadlessOptions& given) {
         }
     }
 
+    std::fflush(out.get());
     if (!opts.dump_path.empty()) {
         std::wstring line = format_status_line(active_template, help_text, score,
                                                static_cast<int>(events),
@@ -328,7 +383,7 @@ int run_headless_input(const HeadlessOptions& given) {
 
     if (trace_fp) std::fclose(trace_fp);
     if (stats_fp) std::fclose(stats_fp);
-    std::cerr << "Headless run: " << events
+    if (!filter) std::cerr << "Headless run: " << events
               << " events, final score=" << score << std::endl;
     return 0;
 }

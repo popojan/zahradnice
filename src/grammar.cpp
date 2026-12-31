@@ -1,4 +1,5 @@
 #include "grammar.h"
+#include "wide_io.h"
 #include <map>
 #include <cwchar>
 #include <cstring>
@@ -312,9 +313,7 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
                                     wchar_t control_char = args[first_space];
                                     size_t action_start = args.find_first_not_of(L" \t", char_end);
                                     if (action_start != std::wstring::npos) {
-                                        std::wstring action_wide = args.substr(action_start);
-                                        std::string action(action_wide.begin(), action_wide.end());
-                                        engine_actions[control_char] = action;
+                                        engine_actions[control_char] = to_utf8(args.substr(action_start));
                                     }
                                 }
                             }
@@ -1445,6 +1444,14 @@ static std::string find_program(const std::string& program_path,
 std::string zg::resolve_program_path(const std::string& program_path,
                                      const std::string& current_config) {
     return tidy_path(find_program(program_path, current_config));
+}
+
+bool zg::print_text(const std::string& action, std::string& text) {
+    if (action != "print" && action.compare(0, 6, "print ") != 0) return false;
+    text = action.size() > 6 ? action.substr(6) : "";
+    for (size_t at = 0; (at = text.find("\\n", at)) != std::string::npos; ++at)
+        text.replace(at, 2, "\n");
+    return true;
 }
 
 std::string zg::leave_for(const std::string& action, const std::string& config,

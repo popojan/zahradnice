@@ -4,6 +4,7 @@
 #include <cstring>
 #include <ios>
 #include <locale>
+#include <string>
 
 // Program files are UTF-8 by definition (GRAMMAR.md), so every wide
 // file stream must carry UTF-8 regardless of the process locale — the
@@ -115,6 +116,17 @@ protected:
     int do_encoding() const noexcept override { return 0; }
     int do_max_length() const noexcept override { return 4; }
 };
+
+inline std::string to_utf8(const std::wstring &w) {
+    std::string out(w.size() * 4, '\0');
+    std::mbstate_t state = std::mbstate_t();
+    const wchar_t *from_next;
+    char *to_next = &out[0];
+    Utf8Codecvt().out(state, w.data(), w.data() + w.size(), from_next,
+                      &out[0], &out[0] + out.size(), to_next);
+    out.resize(to_next - &out[0]);
+    return out;
+}
 
 inline void imbue_utf8(std::wios &s) {
     s.imbue(std::locale(s.getloc(), new Utf8Codecvt));

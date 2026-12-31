@@ -132,7 +132,7 @@ The repository and its papers are archived at
 See [GRAMMAR.md](GRAMMAR.md) for the language reference and a programming
 intro, [GRAMMAR-pitfalls.md](GRAMMAR-pitfalls.md) for the quirks that bite in
 practice, [HEADLESS.md](HEADLESS.md) for driving the engine without a
-terminal, and [TRACING.md](TRACING.md) for instrumentation.
+terminal or as a filter in a pipe, and [TRACING.md](TRACING.md) for instrumentation.
 
 ## License
 
