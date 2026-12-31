@@ -21,15 +21,17 @@ about. It is proven, not estimated: the contest's tests are run in it, no networ
 
 | | binary, gzip | with it | **root, tar.gz** |
 |---|---|---|---|
-| zahradnice, games | 490,179 | terminfo 2,103 | **492,536** |
+| zahradnice, games | 275,648 | terminfo 2,103 | **278,047** |
 | Lua 5.4.8, games | 150,824 | `sh` and `stty` 82,385 | **233,444** |
-| zahradnice-headless, filters | 365,213 | nothing | not packed |
+| zahradnice-headless, filters | 146,194 | nothing | not packed |
 | Lua 5.4.8, filters | 150,824 | nothing | not packed |
 
 Lua uses no ncurses. The games write escape codes themselves and call `stty` for raw keys; the
-readline and tinfo of a distribution's `lua` serve its interactive prompt only. ncurses costs the engine
-about 130 kB, C++ `iostream` about 240 kB, containers and strings about 75 kB (small programs
-built the same way, `gzip -9`; the parts overlap).
+readline and tinfo of a distribution's `lua` serve its interactive prompt only. The
+engine had 492,536 until it was rid of C++ streams, of zlib's compressor and of the demangler that
+libstdc++ links to report a stray exception. What is left, by the linker map, before compression:
+ncurses 197 kB, the engine 114, libc 89, containers and strings 55, zlib 43, the unwinder 35, the rest of
+libstdc++ 24.
 
 ## P, the programs
 
@@ -40,8 +42,8 @@ built the same way, `gzip -9`; the parts overlap).
 ## The verdict
 
 Languages cross at N = (S₁ − S₂) / (p₂ − p₁), p being bytes per further program. If the smaller runtime
-also has the shorter programs there is no crossing. From the pilot: 259,092 / 120 ≈ 2,200 games,
-against bare Lua ≈ 2,600. That is an extrapolation from two games, and an upper hand that cannot
+also has the shorter programs there is no crossing. From the pilot: 44,603 / 120 ≈ 370 games,
+against bare Lua ≈ 450. That is an extrapolation from two games, and an upper hand that cannot
 last: Lua may carry a zahradnice interpreter as a library, once, and pay zahradnice's prices after.
 
 Give p an interval, by resampling the tasks, and N the interval that follows from it.

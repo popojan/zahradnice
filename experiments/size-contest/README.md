@@ -19,8 +19,8 @@ Two judges saw recordings only. The second, after a revision round, accepted all
 sizes comparable, but would rather play the Lua ones: zahradnice leaks letters and half-cells of colour
 while something moves.
 
-**Interpreters are not in the table.** The smallest root file system the games run in has 492,536 bytes for
-zahradnice and 233,444 for Lua, `tar.gz`, so zahradnice would catch up after some 2,200 games like these.
+**Interpreters are not in the table.** The smallest root file system the games run in has 278,047 bytes for
+zahradnice and 233,444 for Lua, `tar.gz`, so zahradnice would catch up after some 370 games like these.
 How that is counted, and the rules for a bigger round: `METHOD.md`.
 
 What the method needs next time:
