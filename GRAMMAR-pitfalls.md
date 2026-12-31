@@ -395,6 +395,11 @@ control their rate by cadence — `#timing` interval interactively, input
 composition headless (the drive-in-quiescence pattern: `TT…TlTT…`). Weights
 tune *relative* rates among co-applicable rules only.
 
+**On purpose** it is the way to say *only if nothing else applies*: give the rule
+weight `1e-9` and the same trigger as its competitors. A snake's tail is where the
+running token finds no more body, its death is where no step applies; neither
+needs a rule that lists what is absent.
+
 ---
 
 ## 23. Multi-glyph sprites: every rule needs an anchor-disambiguating body cell
@@ -501,3 +506,25 @@ done   # then intersect
 ```
 
 (Both cases found while wiring the primes and evolution submenus, 2026-08-26.)
+
+---
+
+## 27. A transient sprite with a solid background stains what it passes
+
+**Symptom.** `$` gives the character back, but the cell keeps the sprite's
+background: a coloured trail, or single stained cells where a sprite started.
+
+**Cause.** `#transient` protects the character in local memory, not the
+background, which every write stores (entry 18). `$` then restores the stain.
+
+**Avoid.** Write the sprite with background `8`. Two rules differing in one digit:
+
+```
+#transient S
+^Sll
+
+==ST$13~S      leaves a yellow trail; ==ST$18~S leaves none
+@&@@&
+```
+
+Look at colours, not only characters, when testing: `--dump-screen -.ansi`.
