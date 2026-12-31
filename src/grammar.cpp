@@ -3,12 +3,19 @@
 #include <map>
 #include <tuple>
 #include <cwchar>
+#include <cstdlib>
 #include <cstring>
 #include <sys/stat.h>
 #include <zlib.h>
 #include <algorithm>
 #include <climits>
 #include <cctype>
+
+#ifdef __GLIBCXX__
+// The library's own handler prints the type of a stray exception, and for that
+// links a demangler, a tenth of a static binary. There are none to print here.
+namespace __gnu_cxx { void __verbose_terminate_handler() { std::abort(); } }
+#endif
 
 static std::string decompress_gzip_file(const std::string& filename) {
     gzFile file = gzopen(filename.c_str(), "rb");
@@ -22,7 +29,7 @@ static std::string decompress_gzip_file(const std::string& filename) {
         result.append(buffer, bytes_read);
     }
 
-    gzclose(file);
+    gzclose_r(file);         // gzclose would link the compressor too
     return result;
 }
 
