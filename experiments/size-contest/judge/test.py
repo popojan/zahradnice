@@ -1,10 +1,11 @@
 """test.py DIR GAME: plays the game and says PASS or FAIL. DIR is <lang>/<game>."""
-import sys,json,time,os,collections; from term import *
+import sys,json,time,os,collections; from lang import *
 from concurrent.futures import ThreadPoolExecutor
 d,game=sys.argv[1:3]; m=json.load(open(os.path.join(d,'manifest.json')))
 class Bad(Exception): pass
 def need(ok,why):
     if not ok: raise Bad(why)
+seen=lambda x:[term.look(y) for y in x]
 def quits(t):
     t.key('q'); e=time.time()+2
     while time.time()<e:
@@ -113,7 +114,7 @@ def snake(i,foods):
             if n['food'] and n['food'][0]!=food: extra+=1; food=n['food'][0]
         if extra: print('     run %d: %d more eaten in the last steps'%(i,extra))
         L=len(n['body'])+1; need(L==start+foods+extra,'length %d after %d+%d foods from %d; spots %s, end %s'%(L,foods,extra,start,spots,log))
-        G1=cells(t.grab(),m,R,C); left=[(r,c) for r in range(R) for c in range(C) if not kind(G0[r][c]) and not kind(G1[r][c]) and G0[r][c]!=G1[r][c]]
+        G1=cells(t.grab(),m,R,C); left=[(r,c) for r in range(R) for c in range(C) if not kind(G0[r][c]) and not kind(G1[r][c]) and seen(G0[r][c])!=seen(G1[r][c])]
         need(not left,'%d empty cells do not look as at the start, e.g. %s: %s -> %s'%(len(left),left[:1],*((G0[left[0][0]][left[0][1]],G1[left[0][0]][left[0][1]]) if left else (0,0))))
         # curl up: turn the same way until it bites itself
         ring={'w':'d','d':'s','s':'a','a':'w'}; k=cur or 'd'; e=time.time()+15

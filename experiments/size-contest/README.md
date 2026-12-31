@@ -19,9 +19,9 @@ Two judges saw recordings only. The second, after a revision round, accepted all
 sizes comparable, but would rather play the Lua ones: zahradnice leaks letters and half-cells of colour
 while something moves.
 
-**Interpreters are not in the table.** Gzipped, the engine has 70,609 bytes, liblua 140,541, so by main
-binaries zahradnice is smaller in both and nothing ever crosses. With libstdc++, ncurses and SDL2_mixer the
-engine is about 1.5 MB heavier, and some 120 bytes a game would take over 10,000 games to repay.
+**Interpreters are not in the table.** The smallest root file system the games run in has 492,536 bytes for
+zahradnice and 233,444 for Lua, `tar.gz`, so zahradnice would catch up after some 2,200 games like these.
+How that is counted, and the rules for a bigger round: `METHOD.md`.
 
 What the method needs next time:
 
@@ -34,11 +34,11 @@ What the method needs next time:
 
 ## Files
 
-- `judge/term.py` runs a program in a private tmux and reads the screen, characters and colours.
-  `look.py` prints one screen, `test.py` plays, `size.py` measures, `sheet.py` records a contact sheet (PIL).
+- `judge/lang.py` starts a program of a language on `tools/term.py`, tmux and a reader of its screen. `look.py` prints one screen, `test.py` plays, `size.py` measures, `sheet.py` records a contact sheet (PIL).
   Run them from here: `python3 judge/test.py zahradnice/snake snake`.
 - `mock/` correct games; `BUG=wrap|jump|nogrow|immortal` breaks them, to test the tests.
 - `*/gen/` the authors' own scripts as they left them, paths included. Worth reuse: `lua/gen/opt.py`
   and `zahradnice/gen/opt.py` (search over equivalent spellings for the smallest gzip; `forms` in the
-  latter gives all drawings of one rule body), `zahradnice/gen/shot.py` (keys in, picture out),
-  `zahradnice/gen/fz3.py` (many seeds, tally of the final screens).
+  latter gives all drawings of one rule body), `zahradnice/gen/shot.py` and `fz3.py`,
+  now `tools/shot.py` (keys in, picture out) and `tools/sweep.py` (many seeds, tally of the final screens).
+- `fair/make.sh` static builds and root file systems, in podman.

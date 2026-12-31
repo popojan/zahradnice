@@ -115,16 +115,17 @@ Measured 2026-12-31, bytes, `gzip -9`:
 
 | | |
 |---|---|
-| engine: curses / headless | 70,609 / 53,876 |
-| gawk / liblua 5.4 | 459,350 / 140,541 |
+| engine, curses / headless, dynamic | 70,609 / 53,876 |
+| gawk / liblua 5.4, dynamic | 459,350 / 140,541 |
+| all a game needs on a bare kernel, zahradnice / Lua | 492,536 / 233,444 |
 | `primes.cfg`, as is / without comments | 2,866 / 1,669 |
 | `snake.cfg` / `tetris.cfg`, without comments | 1,096 / 2,381 |
 | primes to 1000 in awk / Python, not compressed | 70 / 66 |
 
 - That `primes.cfg` shrinks to a third is no merit: it has 416 similar rules. Only the final size counts.
-- The verdict hangs on the boundary. By main binaries alone gawk needs some 250 programs like
-  primes to catch up. Add libstdc++ (1.1 MB) to the engine and gawk wins at once; gawk's own
-  libraries were not counted.
+- The verdict hangs on the boundary. Main binaries alone say the engine is half of Lua; linked
+  statically, with everything a game needs, it is twice Lua. Only the latter is a fair count:
+  `experiments/size-contest/METHOD.md`.
 - **A break-even point need not exist.** Totals are lines, *interpreter + N × mean program*. They
   cross only if the larger interpreter has the shorter programs.
 - But an advantage is bounded. Lua can carry a zahradnice interpreter as a library, paid once, and
