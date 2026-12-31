@@ -75,4 +75,8 @@ So the engine compiles against glibc's and libstdc++'s own headers, unchanged bu
 
 Snake turns at once, no worse than on Linux. Cubes make about 4000 steps a second by eye; on Linux it is 3200, since the program paces itself by a clock of 3 ms. After `q` all the way out Windows starts as before.
 
-**Next.** A file saved by F12, to be looked at on Linux. Then the editor.
+F12 on Cubes left both files on the stick, whole: 29 kB, a world of 48x128 after 5,121,755 steps. Linux goes on from it with `--from`. The first files written on a real machine without a system.
+
+Two cells side by side are 16x16 pixels, a square, and yet look too wide: the firmware's 1024x768 is 4:3, and the monitor stretches it to 16:9, by a third. To be set in the monitor, if it can; otherwise cells of 8x21 would look right.
+
+**Next.** The editor.
