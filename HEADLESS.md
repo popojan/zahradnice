@@ -208,6 +208,8 @@ echo '(()()). ((). ' | ./zahradnice-headless demos/11-filter.cfg
 - A program whose clocks never run out of work never reads. It is a generator,
   for `| head`. An immediate clock (`#timing T 0`) that never settles leaves no
   turn to the others either, since rewriting takes no time here.
+- Output is written by the line, into a pipe too, so that `| head` ends the program
+  as soon as it has enough (by SIGPIPE, exit status 141).
 - stdout is what the rules print. The screen is dumped only if `--dump-screen`
   asks, and there is no summary on stderr.
 - `--input` and `--stream` spell the ticks out as ever; rules still print.

@@ -59,6 +59,14 @@ def main():
         want = [str(n) for n in range(2, top + 1) if all(n % d for d in range(2, int(n ** .5) + 1))]
         check('primes up to %d' % top, run(PRIMES, '', '--param', 'MAX=%d' % top)[0].split('\n')[:-1], want)
 
+    # a line is out when it is said, not when a block is full: the sieve is far from done when its reader leaves
+    p = subprocess.Popen([BINARY, PRIMES, '--seed', '1', '--trace', '/dev/stderr'], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    first = [p.stdout.readline() for _ in range(5)]
+    p.stdout.close()
+    steps = sum(l.startswith('apply') for l in p.stderr)
+    check('the sieve ends with its reader', (first[-1], p.wait(timeout=10), steps < 20000), ('11\n', -13, True))
+
     with tempfile.TemporaryDirectory() as tmp:
         def program(name, text):
             path = os.path.join(tmp, name)

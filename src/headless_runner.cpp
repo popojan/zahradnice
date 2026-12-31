@@ -105,6 +105,9 @@ int run_headless_input(const HeadlessOptions& given) {
     }
     // A stream of its own: the screen dump makes stdout a wide one.
     std::unique_ptr<FILE, int (*)(FILE*)> out(fdopen(dup(STDOUT_FILENO), "w"), std::fclose);
+    // By the line even into a pipe: rewriting is slow and writing is not, and the
+    // reader gets a line when it is there, as we learn that he has left.
+    std::setvbuf(out.get(), nullptr, _IOLBF, BUFSIZ);
 
     int actual_seed = (opts.seed == 0) ? static_cast<int>(time(0)) : opts.seed;
     srand(actual_seed);
