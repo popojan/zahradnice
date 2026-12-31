@@ -325,6 +325,9 @@ static int run_replay(const std::string &replay_path, int delay_ms,
     bool aborted = false;
     bool paused = false;
     std::wstring last_lhsa;
+    std::string home;               // the program the run began with
+    std::wstring caption;           // `#!`, kept by a program that has none
+    Grammar2D::Fired fired = {};    // the last rule: it says why a program is loaded
 
     // Compute viewport offset for replay (centers the recorded viewport in host terminal)
     int rep_off_row = (host_row - rec_rows) / 2;
@@ -350,7 +353,7 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         std::string base(fn);
         if (headless) {
             std::wstring line = cur_cfg
-                ? zg::format_status_line(*cur_cfg, score_live,
+                ? zg::format_status_line(caption, cur_cfg->help_text, score_live,
                                          static_cast<int>(events_processed),
                                          0, last_lhsa, rec_cols)
                 : std::wstring();
@@ -393,7 +396,7 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         }
         std::wstring rhs = tag + last_lhsa;
 
-        std::wstring line = zg::format_status_line(*cur_cfg, score_live,
+        std::wstring line = zg::format_status_line(caption, cur_cfg->help_text, score_live,
                                                    static_cast<int>(events_processed),
                                                    0, rhs, rec_cols);
         terminal.blank(rep_off_row, rep_off_col, rec_cols);
@@ -439,22 +442,29 @@ static int run_replay(const std::string &replay_path, int delay_ms,
             if (!pp) continue;
             if (sc) score_seen = std::atoi(sc);
             std::string p(pp);
+            if (home.empty()) home = p;
+            // As the live loop does it: `clear` starts the same program over on an
+            // empty screen, a return tells the program who comes back.
+            const std::string action = cur_cfg && fired.engine_action ? cur_cfg->getEngineAction(fired.sound) : "";
+            const std::string came_from = !action.empty() && action != "clear" && p != cur_path ? cur_path : "";
             cur_path = p;
 
             auto it = program_cache.find(p);
             if (it == program_cache.end()) {
                 Grammar2D cfg;
-                cfg.param_overrides = param_overrides;
+                if (p == home) cfg.param_overrides = param_overrides;
                 if (!cfg.loadFromFile(p)) continue;
                 program_cache.emplace(p, std::move(cfg));
             }
             cur_cfg = &program_cache.at(p);
 
+            if (!cur_cfg->help.empty()) caption = cur_cfg->help;
+
             w.reset(*cur_cfg, rec_rows, rec_cols);
-            w.init(first_load);
+            w.init(first_load || action == "clear");
             first_load = false;
             if (resuming) picture.put(w);
-            else w.start();
+            else w.start(came_from.empty() ? 0 : zg::entry_key(*cur_cfg, p, came_from));
             resuming = false;
             render_status("LOAD");
         } else if (std::strncmp(line, "program_unload\t", 15) == 0
@@ -505,12 +515,12 @@ static int run_replay(const std::string &replay_path, int delay_ms,
             int got = std::mbtowc(&trig, trig_s, MB_CUR_MAX);
             if (got < 1) trig = static_cast<unsigned char>(trig_s[0]);
 
-            Grammar2D::Fired rule_dummy = {};
+            fired = {};
             if (src_ch == 'm' && ro_s && co_s)
-                w.step_at(trig, std::atoi(ro_s), std::atoi(co_s), score_live, &rule_dummy, src_ch);
+                w.step_at(trig, std::atoi(ro_s), std::atoi(co_s), score_live, &fired, src_ch);
             else
-                w.step(trig, score_live, &rule_dummy, src_ch);
-            last_lhsa = rule_dummy.lhsa;
+                w.step(trig, score_live, &fired, src_ch);
+            last_lhsa = fired.lhsa;
             ++events_processed;
             if (max_steps > 0 && events_processed >= max_steps) {
                 aborted = true;
@@ -541,9 +551,9 @@ static int run_replay(const std::string &replay_path, int delay_ms,
                 // wstring → string for comparison (assume ASCII rule heads;
                 // non-ASCII chars compared by raw mbstowcs roundtrip would also work)
                 std::string live_head;
-                live_head.reserve(rule_dummy.lhsa.size());
+                live_head.reserve(fired.lhsa.size());
                 char mb[MB_CUR_MAX + 1];
-                for (wchar_t wc : rule_dummy.lhsa) {
+                for (wchar_t wc : fired.lhsa) {
                     int n = std::wctomb(mb, wc);
                     if (n > 0) live_head.append(mb, n);
                 }
@@ -589,7 +599,7 @@ static int run_replay(const std::string &replay_path, int delay_ms,
 
     if (headless && !dump_screen_path.empty()) {
         std::wstring line = cur_cfg
-            ? zg::format_status_line(*cur_cfg, score_live,
+            ? zg::format_status_line(caption, cur_cfg->help_text, score_live,
                                      static_cast<int>(events_processed),
                                      0, last_lhsa, rec_cols)
             : std::wstring();

@@ -37,14 +37,6 @@ std::wstring zg::substitute_status_vars(std::wstring tmpl,
     return tmpl;
 }
 
-std::wstring zg::format_status_line(const Grammar2D& cfg,
-                                     int score, int steps, int moves,
-                                     const std::wstring& lhsa,
-                                     int cols) {
-    return format_status_line(cfg.help, cfg.help_text, score, steps,
-                              moves, lhsa, cols);
-}
-
 std::wstring zg::format_status_line(const std::wstring& tmpl_in,
                                      const std::wstring& help_text,
                                      int score, int steps, int moves,

@@ -45,6 +45,25 @@ with tempfile.TemporaryDirectory() as d:
     rc, got, err = replay(trace)
     check("headless-recording-replays", rc == 0 and got == want, err)
 
+    # Programs that hand over: a return plants another seed than a first start,
+    # `clear` empties the screen, --param reaches the first program only.
+    def write(name, text):
+        with open(os.path.join(d, name), "w") as f:
+            f.write(text)
+    write("menu.cfg", "#! menu {score}\n#parameter W 1\n#program A one.cfg\n#program B two.cfg\n#control X clear\n"
+                      "^Scc?\n==SaM20\n==AaM30\n==BaM40\n=AM1M20\n=BM2M20\n=XMxM20\n@@@\n"
+                      "==MtM20   {W} 1\n@@@,\n==MtM20   {W} 1\n@\n@\n,\n")
+    for name in ("one", "two"):
+        write(name + ".cfg", "#parameter W 1\n#control R return menu.cfg\n=RMqM20\n@@@\n"
+                             "==MtM20   {W} 1\n@@@%s\n==MtM20   {W} 1\n@\n@\n%s\n" % (name[0], name[0]))
+    for name, extra in (("returns-and-clears", []), ("param-reaches-the-first-only", ["--param", "W=5"])):
+        _, want, _ = run([HEADLESS, os.path.join(d, "menu.cfg"), "--seed", "5", "--screen", "10,20", "--input",
+                          "att1ttqat2tqattxat2t", "--trace", trace, "--dump-screen", "-.txt"] + extra)
+        rc, got, err = run([CURSES, "--headless", "--replay", trace, "--dump-screen", "-.txt"] + extra)
+        check(name, rc == 0 and got == want, err or (want, got))
+    _, want, _ = run([HEADLESS, cfg, "--seed", "5", "--screen", "10,20",
+                      "--input", "TTTTTg" * 30, "--trace", trace, "--dump-screen", "-.txt"])
+
     lines = open(trace).read().split("\n")
     i = next(i for i, l in enumerate(lines) if l.startswith("apply\t9\t"))
     cols = lines[i].split("\t")

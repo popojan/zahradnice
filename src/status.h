@@ -24,12 +24,7 @@ namespace zg {
                                         int score, int steps, int moves,
                                         const std::wstring& help_text);
 
-    std::wstring format_status_line(const Grammar2D& cfg,
-                                     int score, int steps, int moves,
-                                     const std::wstring& lhsa,
-                                     int cols);
-
-    // Same, with the template named explicitly. A `#!` is a global that the
+    // The template is named explicitly: a `#!` is a global that the
     // next program inherits unless it declares its own, so a run that switched
     // programs cannot read the template off the Grammar2D it ended in.
     std::wstring format_status_line(const std::wstring& tmpl,
