@@ -16,6 +16,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BINARY = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, 'zahradnice-headless'))
 DEMO = os.path.join(REPO, 'demos', '11-filter.cfg')
 FABRIC = os.path.join(REPO, 'experiments', 'fabric', 'filter.cfg')
+PRIMES = os.path.join(REPO, 'programs', 'math', 'primes', 'primes.cfg')
 failures = []
 
 
@@ -40,6 +41,10 @@ def main():
     out = run(DEMO, '().((', '--dump-screen', '-.txt')[0]
     check('a dump asked for comes after the answers', (out[:9], '|((_' in out), ('balanced\n', True))
 
+    with open('/dev/full', 'w') as full:
+        p = subprocess.run([BINARY, DEMO], input=b'.', stdout=full, stderr=subprocess.DEVNULL)
+    check('a failed write is an error', p.returncode, 1)
+
     # the answer is out before the next key is there
     p = subprocess.Popen([BINARY, DEMO], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     talk = []
@@ -49,6 +54,10 @@ def main():
         talk.append(p.stdout.readline())
     p.stdin.close()
     check('question and answer', (talk, p.wait(timeout=10)), (['balanced\n', 'no\n', 'balanced\n'], 0))
+
+    for top in (1, 2, 100, 2000):
+        want = [str(n) for n in range(2, top + 1) if all(n % d for d in range(2, int(n ** .5) + 1))]
+        check('primes up to %d' % top, run(PRIMES, '', '--param', 'MAX=%d' % top)[0].split('\n')[:-1], want)
 
     with tempfile.TemporaryDirectory() as tmp:
         def program(name, text):

@@ -223,6 +223,13 @@ answers before it reads the label, and keeps what it learned in a picture:
 echo '01101011 .' | ./zahradnice-headless experiments/fabric/filter.cfg --from xor.ansi
 ```
 
+The packed prime sieve never reads. It prints up to a limit and quits:
+
+```sh
+./zahradnice-headless programs/math/primes/primes.cfg --param MAX=1000 | wc -l
+# 168
+```
+
 `tests/filter.py` (`make test-stream`) covers all of this.
 
 ## Status row in dumps
