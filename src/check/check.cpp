@@ -338,15 +338,16 @@ struct LoadedScreen {
 };
 
 bool load_screen_dump(const std::string &path, LoadedScreen &out) {
-    std::wifstream f(path);
-    if (!f) {
+    std::string bytes;
+    if (!read_file(path, bytes)) {
         std::cerr << "cannot open --screen file: " << path << "\n";
         return false;
     }
-    imbue_utf8(f);
+    const std::wstring text = from_utf8(bytes);
+    size_t pos = 0;
     std::vector<std::wstring> lines;
     std::wstring line;
-    while (std::getline(f, line)) lines.push_back(line);
+    while (next_line(text, pos, line)) lines.push_back(line);
     if (lines.empty()) {
         std::cerr << "--screen file is empty\n";
         return false;

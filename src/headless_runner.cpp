@@ -1,16 +1,13 @@
 #include "headless_runner.h"
 #include "picture.h"
 #include "status.h"
+#include "wide_io.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cctype>
 #include <cstdlib>
 #include <ctime>
-#include <fstream>
-#include <iostream>
-#include <memory>
-#include <sstream>
 #include <tuple>
 #include <vector>
 #include <unistd.h>
@@ -20,18 +17,12 @@ namespace zg {
 bool prepare_input_string(const std::string& arg, std::string& out) {
     std::string raw;
     if (arg == "@-") {
-        std::ostringstream ss;
-        ss << std::cin.rdbuf();
-        raw = ss.str();
+        raw = read_all(stdin);
     } else if (!arg.empty() && arg[0] == '@') {
-        std::ifstream f(arg.substr(1));
-        if (!f) {
-            std::cerr << "Cannot open --input file: " << arg.substr(1) << std::endl;
+        if (!read_file(arg.substr(1), raw)) {
+            std::fprintf(stderr, "Cannot open --input file: %s\n", arg.substr(1).c_str());
             return false;
         }
-        std::ostringstream ss;
-        ss << f.rdbuf();
-        raw = ss.str();
     } else {
         raw = arg;
     }
@@ -83,7 +74,7 @@ int run_headless_input(const HeadlessOptions& given) {
 
     Grammar2D cfg;
     if (!load_program(initial_config, cfg)) {
-        std::cerr << "Cannot load program: " << initial_config << std::endl;
+        std::fprintf(stderr, "Cannot load program: %s\n", initial_config.c_str());
         return 1;
     }
 
@@ -98,16 +89,14 @@ int run_headless_input(const HeadlessOptions& given) {
     if (!filter && !opts.stream) {
         if (opts.input_arg.empty() && !isatty(STDIN_FILENO)) opts.input_arg = "@-";
         if (opts.input_arg.empty()) {
-            std::cerr << "no input source (pipe stdin or pass --input STR / @PATH)" << std::endl;
+            std::fprintf(stderr, "no input source (pipe stdin or pass --input STR / @PATH)\n");
             return 1;
         }
         if (!prepare_input_string(opts.input_arg, input_str)) return 1;
     }
-    // A stream of its own: the screen dump makes stdout a wide one.
-    std::unique_ptr<FILE, int (*)(FILE*)> out(fdopen(dup(STDOUT_FILENO), "w"), std::fclose);
     // By the line even into a pipe: rewriting is slow and writing is not, and the
     // reader gets a line when it is there, as we learn that he has left.
-    std::setvbuf(out.get(), nullptr, _IOLBF, BUFSIZ);
+    std::setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);
 
     int actual_seed = (opts.seed == 0) ? static_cast<int>(time(0)) : opts.seed;
     srand(actual_seed);
@@ -169,7 +158,7 @@ int run_headless_input(const HeadlessOptions& given) {
     auto next_trig = [&](wchar_t& t) -> bool {
         if (opts.stream || filter) {
             int c;
-            std::fflush(out.get());
+            std::fflush(stdout);
             while ((c = std::fgetc(stdin)) != EOF) {
                 if (std::isspace(c)) continue;
                 ++ip;
@@ -210,7 +199,7 @@ int run_headless_input(const HeadlessOptions& given) {
     // Said at once, and no reason to leave the loop as other actions are.
     auto say = [&](const Grammar2D& g, Grammar2D::Fired& rule) {
         if (!rule.engine_action || !print_text(g.getEngineAction(rule.sound), text)) return;
-        std::fwrite(text.data(), 1, text.size(), out.get());
+        std::fwrite(text.data(), 1, text.size(), stdout);
         rule.engine_action = false;
     };
     // `@R,C;` before a trigger gives it a place, as a mouse event would. Read
@@ -223,7 +212,7 @@ int run_headless_input(const HeadlessOptions& given) {
             while (next_trig(t) && t >= L'0' && t <= L'9' && *v[k] < 100000)
                 *v[k] = *v[k] * 10 + (t - L'0');
             if (exhausted || t != end[k]) {
-                std::cerr << "bad mouse position in input, want @R,C;" << std::endl;
+                std::fprintf(stderr, "bad mouse position in input, want @R,C;\n");
                 return false;
             }
         }
@@ -241,7 +230,7 @@ int run_headless_input(const HeadlessOptions& given) {
     while (config != "quit" && !stopped) {
         Grammar2D g;
         if (!load_program(config, g)) {
-            std::cerr << "Cannot load program: " << config << std::endl;
+            std::fprintf(stderr, "Cannot load program: %s\n", config.c_str());
             return 1;
         }
 
@@ -302,9 +291,8 @@ int run_headless_input(const HeadlessOptions& given) {
                 uint64_t guard = 0;
                 while (applied && !rule.load && !rule.engine_action) {
                     if (++guard > opts.until_cap) {
-                        std::cerr << "--until: trigger '" << static_cast<char>(trig)
-                                  << "' did not quiesce within " << opts.until_cap
-                                  << " applications\n";
+                        std::fprintf(stderr, "--until: trigger '%c' did not quiesce within %llu applications\n",
+                                     static_cast<int>(trig), static_cast<unsigned long long>(opts.until_cap));
                         return 1;
                     }
                     if (opts.max_steps > 0 && w.get_event_step() >= opts.max_steps) break;
@@ -372,12 +360,12 @@ int run_headless_input(const HeadlessOptions& given) {
         picture.paused = paused;
         picture.program = prev_config;
         if (!picture.write(opts.save_path)) {
-            std::cerr << "Cannot write " << opts.save_path << std::endl;
+            std::fprintf(stderr, "Cannot write %s\n", opts.save_path.c_str());
             return 1;
         }
     }
 
-    std::fflush(out.get());
+    std::fflush(stdout);
     if (!opts.dump_path.empty()) {
         std::wstring line = format_status_line(active_template, help_text, score,
                                                static_cast<int>(events),
@@ -386,15 +374,15 @@ int run_headless_input(const HeadlessOptions& given) {
         dump_screen_by_ext(disp, opts.dump_path);
     }
 
-    if (std::ferror(out.get())) {
-        std::cerr << "Cannot write to stdout" << std::endl;
+    if (std::ferror(stdout)) {
+        std::fprintf(stderr, "Cannot write to stdout\n");
         return 1;
     }
     if (trace_fp) std::fclose(trace_fp);
     if (stats_fp) std::fclose(stats_fp);
-    if (!filter) std::cerr << "Headless run: " << events
-              << " events, final score=" << score << std::endl;
-    if (!why.empty()) std::cerr << why << std::endl;
+    if (!filter) std::fprintf(stderr, "Headless run: %llu events, final score=%d\n",
+                              static_cast<unsigned long long>(events), score);
+    if (!why.empty()) std::fprintf(stderr, "%s\n", why.c_str());
     return !why.empty();
 }
 

@@ -1,6 +1,5 @@
 #include <ncursesw/ncurses.h>
 #include <clocale>
-#include <iostream>
 #include "wide_io.h"
 #include "grammar.h"
 #include "display_curses.h"
@@ -19,8 +18,6 @@
 #include <sys/stat.h>
 #include <unordered_map>
 #include <memory>
-#include <fstream>
-#include <sstream>
 #include <ctime>
 #include <csignal>
 #include <cstring>
@@ -73,11 +70,7 @@ static bool take_screenshot(const std::string& filename,
     int height = (rect_rows > 0) ? std::min(rect_rows, max_row - top) : max_row;
     int width = (rect_cols > 0) ? std::min(rect_cols, max_col - left) : max_col;
 
-    std::wofstream file(filename);
-    if (!file.is_open()) {
-        return false;
-    }
-    imbue_utf8(file);
+    std::wstring text;
 
     for (int r = top; r < top + height; ++r) {
         std::wstring line;
@@ -106,11 +99,9 @@ static bool take_screenshot(const std::string& filename,
         if (end != std::wstring::npos) {
             line = line.substr(0, end + 1);
         }
-        file << line << L'\n';
+        text += line + L'\n';
     }
-
-    file.close();
-    return true;
+    return write_file(filename, to_utf8(text));
 }
 
 std::string resolve_sound_path(const std::string& sound_path, const std::string& program_dir) {
@@ -331,7 +322,7 @@ static int run_replay(const std::string &replay_path, int delay_ms,
                       const std::map<std::string, std::string> &param_overrides) {
     FILE *f = std::fopen(replay_path.c_str(), "r");
     if (!f) {
-        std::cerr << "Cannot open replay file: " << replay_path << std::endl;
+        std::fprintf(stderr, "Cannot open replay file: %s\n", replay_path.c_str());
         return 1;
     }
 
@@ -360,7 +351,7 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         after_header = std::ftell(f);
     }
     if (trace_version != 4) {
-        std::cerr << "Cannot replay a v" << trace_version << " trace; this build reads v4." << std::endl;
+        std::fprintf(stderr, "Cannot replay a v%d trace; this build reads v4.\n", trace_version);
         std::fclose(f);
         return 1;
     }
@@ -378,10 +369,8 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         getmaxyx(stdscr, host_row, host_col);
         if (host_row < rec_rows || host_col < rec_cols) {
             endwin();
-            std::cerr << "Terminal too small for replay: have "
-                      << host_row << "x" << host_col
-                      << ", need at least " << rec_rows << "x" << rec_cols
-                      << " (resize and retry)" << std::endl;
+            std::fprintf(stderr, "Terminal too small for replay: have %dx%d, need at least %dx%d (resize and retry)\n",
+                         host_row, host_col, rec_rows, rec_cols);
             std::fclose(f);
             return 2;
         }
@@ -689,20 +678,18 @@ static int run_replay(const std::string &replay_path, int delay_ms,
     if (trace_out_fp) std::fclose(trace_out_fp);
 
     if (diverged_at) {
-        std::cerr << "Replay diverged at event " << diverged_at
-                  << ": recorded rule '" << div_rec_head << "' score=" << div_rec_score
-                  << "; live rule '" << div_live_head << "' score=" << div_live_score
-                  << std::endl;
+        std::fprintf(stderr, "Replay diverged at event %llu: recorded rule '%s' score=%d; live rule '%s' score=%d\n",
+                     static_cast<unsigned long long>(diverged_at), div_rec_head.c_str(), div_rec_score, div_live_head.c_str(), div_live_score);
         return 3;
     }
     if (aborted && max_steps > 0 && events_processed >= max_steps) {
-        std::cerr << "Replay stopped at --max-steps " << max_steps
-                  << ", final score=" << score_live << std::endl;
+        std::fprintf(stderr, "Replay stopped at --max-steps %llu, final score=%d\n",
+                     static_cast<unsigned long long>(max_steps), score_live);
     } else if (aborted) {
-        std::cerr << "Replay aborted by user." << std::endl;
+        std::fprintf(stderr, "Replay aborted by user.\n");
     } else {
-        std::cerr << "Replay completed: " << events_processed
-                  << " events, final score=" << score_live << std::endl;
+        std::fprintf(stderr, "Replay completed: %llu events, final score=%d\n",
+                     static_cast<unsigned long long>(events_processed), score_live);
     }
 
     if (headless && !dump_screen_path.empty()) {
@@ -742,7 +729,7 @@ int main(int argc, char *argv[]) {
 
     auto needs_value = [&](int i) -> bool {
         if (i + 1 >= argc) {
-            std::cerr << "missing value for " << argv[i] << std::endl;
+            std::fprintf(stderr, "missing value for %s\n", argv[i]);
             return false;
         }
         return true;
@@ -752,7 +739,7 @@ int main(int argc, char *argv[]) {
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "-h" || a == "--help") {
-            std::cout <<
+            std::fputs(
                 "Usage: ./zahradnice [program] [options]\n"
                 "  program              Program path (default: current directory)\n"
                 "  --seed N             Random seed (default: time-based)\n"
@@ -774,7 +761,7 @@ int main(int argc, char *argv[]) {
                 "  --max-steps N        Stop after N applied rules (matches trace step column)\n"
                 "  --dump-screen PATH   On exit, write final screen. PATH=`-` is stdout\n"
                 "                       (auto-detect ANSI vs plain via isatty); `-.ansi`/`-.txt`\n"
-                "                       force the format. Default in --headless mode is `-`.\n";
+                "                       force the format. Default in --headless mode is `-`.\n", stdout);
             return 0;
         } else if (a == "--seed") { if (!needs_value(i)) return 1; seed = std::atoi(argv[++i]); }
         else if (a == "--trace") { if (!needs_value(i)) return 1; trace_path = argv[++i]; }
@@ -784,7 +771,7 @@ int main(int argc, char *argv[]) {
             std::string kv = argv[++i];
             size_t eq = kv.find('=');
             if (eq == std::string::npos || eq == 0) {
-                std::cerr << "--param expects NAME=VALUE" << std::endl;
+                std::fprintf(stderr, "--param expects NAME=VALUE\n");
                 return 1;
             }
             param_overrides[kv.substr(0, eq)] = kv.substr(eq + 1);
@@ -800,7 +787,7 @@ int main(int argc, char *argv[]) {
                 if (!*p) break;
                 unsigned long long v = std::strtoull(p, &endp, 10);
                 if (endp == p) {
-                    std::cerr << "bad --replay-snapshot value, expected comma-separated step numbers\n";
+                    std::fprintf(stderr, "bad --replay-snapshot value, expected comma-separated step numbers\n");
                     return 1;
                 }
                 snapshot_steps.push_back(static_cast<uint64_t>(v));
@@ -816,7 +803,7 @@ int main(int argc, char *argv[]) {
                 if (!*p) break;
                 unsigned long long v = std::strtoull(p, &endp, 10);
                 if (endp == p) {
-                    std::cerr << "bad --mem-snapshot value, expected comma-separated step numbers\n";
+                    std::fprintf(stderr, "bad --mem-snapshot value, expected comma-separated step numbers\n");
                     return 1;
                 }
                 mem_snapshot_steps.push_back(static_cast<uint64_t>(v));
@@ -834,14 +821,14 @@ int main(int argc, char *argv[]) {
                 if (!*p) break;
                 long v = std::strtol(p, &endp, 10);
                 if (endp == p) {
-                    std::cerr << "bad --trace-cell value, expected comma-separated integers (r,c,r,c,...)\n";
+                    std::fprintf(stderr, "bad --trace-cell value, expected comma-separated integers (r,c,r,c,...)\n");
                     return 1;
                 }
                 ints.push_back(static_cast<int>(v));
                 p = endp;
             }
             if (ints.size() % 2 != 0) {
-                std::cerr << "--trace-cell needs an even number of integers (r,c pairs)\n";
+                std::fprintf(stderr, "--trace-cell needs an even number of integers (r,c pairs)\n");
                 return 1;
             }
             for (size_t k = 0; k + 1 < ints.size(); k += 2) {
@@ -858,18 +845,18 @@ int main(int argc, char *argv[]) {
             if (!needs_value(i)) return 1;
             if (std::sscanf(argv[++i], "%d,%d", &screen_rows, &screen_cols) != 2
                 || screen_rows < 2 || screen_cols < 2) {
-                std::cerr << "bad --screen value, expected R,C with R,C >= 2\n";
+                std::fprintf(stderr, "bad --screen value, expected R,C with R,C >= 2\n");
                 return 1;
             }
         }
         else if (!a.empty() && a[0] == '-') {
-            std::cerr << "unknown option: " << a << std::endl;
+            std::fprintf(stderr, "unknown option: %s\n", a.c_str());
             return 1;
         } else if (!seen_positional) {
             config = a;
             seen_positional = true;
         } else {
-            std::cerr << "extra positional argument: " << a << std::endl;
+            std::fprintf(stderr, "extra positional argument: %s\n", a.c_str());
             return 1;
         }
     }
@@ -903,7 +890,7 @@ int main(int argc, char *argv[]) {
     }
 
     if (!input_arg.empty()) {
-        std::cerr << "--input requires --headless (live keyboard mode is the default)\n";
+        std::fprintf(stderr, "--input requires --headless (live keyboard mode is the default)\n");
         return 1;
     }
 
@@ -977,12 +964,12 @@ int main(int argc, char *argv[]) {
     w.set_stats_file(stats_fp);
     if (!watch_cells.empty()) {
         if (!trace_fp) {
-            std::cerr << "warning: --trace-cell requires --trace; cellwrite events will not be emitted\n";
+            std::fprintf(stderr, "warning: --trace-cell requires --trace; cellwrite events will not be emitted\n");
         }
         w.set_watch_cells(watch_cells);
     }
     if (!mem_snapshot_steps.empty()) {
-        std::cerr << "warning: --mem-snapshot only fires during --replay; ignored in record mode\n";
+        std::fprintf(stderr, "warning: --mem-snapshot only fires during --replay; ignored in record mode\n");
     }
 
     // Compute viewport size + centering offset from --screen vs actual terminal
@@ -992,9 +979,8 @@ int main(int argc, char *argv[]) {
     int eff_col = (screen_cols > 0) ? screen_cols : actual_col;
     if (eff_row > actual_row || eff_col > actual_col) {
         endwin();
-        std::cerr << (resuming ? "the picture, " : "--screen ") << screen_rows << "," << screen_cols
-                  << ", exceeds actual terminal "
-                  << actual_row << "x" << actual_col << "; resize and retry\n";
+        std::fprintf(stderr, "%s%d,%d, exceeds actual terminal %dx%d; resize and retry\n",
+                     (resuming ? "the picture, " : "--screen "), screen_rows, screen_cols, actual_row, actual_col);
         return 1;
     }
     int off_row = (actual_row - eff_row) / 2;
@@ -1058,7 +1044,7 @@ int main(int argc, char *argv[]) {
             // program only, so the path alone still keys the cache.
             if (config == initial_config) cfg.param_overrides = param_overrides;
             if (cfg.loadFromFile(config) == false) {
-                std::cerr << "Program " << config << " not found, exiting." << std::endl;
+                std::fprintf(stderr, "Program %s not found, exiting.\n", config.c_str());
                 err = 1;
                 break;
             }
@@ -1344,11 +1330,11 @@ int main(int argc, char *argv[]) {
         || save_picture(save_path, w, prev_config, score, moves, paused);
     endwin();
     if (!saved) {
-        std::cerr << "Cannot write " << save_path << std::endl;
+        std::fprintf(stderr, "Cannot write %s\n", save_path.c_str());
         err = 1;
     }
     if (!why.empty()) {
-        std::cerr << why << std::endl;
+        std::fprintf(stderr, "%s\n", why.c_str());
         err = 1;
     }
 

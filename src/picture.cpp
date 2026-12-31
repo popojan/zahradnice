@@ -2,8 +2,7 @@
 #include "wide_io.h"
 #include <cstdio>
 #include <cstdlib>
-#include <fstream>
-#include <iostream>
+#include <unistd.h>
 
 namespace {
 
@@ -60,51 +59,46 @@ void Picture::put(Derivation& w) const {
 
 bool Picture::write(const std::string& path) const {
     const std::string part = path + ".part";
-    {
-        std::wofstream f(part);
-        if (!f) return false;
-        imbue_utf8(f);
-        f << L"# zahradnice " << widen(std::to_string(rows) + "x" + std::to_string(cols)
-                + " score=" + std::to_string(score) + " steps=" + std::to_string(steps)
-                + " moves=" + std::to_string(moves) + (paused ? " paused" : "")
-                + " program=" + program) << L"\n";
-        for (int r = 1; r < rows; ++r) {
-            std::wstring line, ink;
-            size_t end = 0;             // what follows is blank
-            auto draw = [&](Derivation::G g) {
-                if (g.c == L' ') g = {L' ', 7, g.back, 0, 0};       // has no ink
-                const std::wstring s = sgr(g);
-                if (s != ink) line += ink = s;
-                line += g.c;
-            };
-            for (int c = 0; c < cols; ++c) {
-                const Cell& cell = cells[static_cast<size_t>(r) * cols + c];
-                const bool plain = same(cell.top, cell.under);
-                if (!plain) {
-                    draw(cell.under);
-                    // In the last column a terminal has not moved on yet, and
-                    // backspace would go one too far.
-                    line += c + 1 < cols ? L"\b" : L"\033[" + std::to_wstring(cols) + L"G";
-                }
-                draw(cell.top);
-                if (!plain || !same(cell.top, BLANK)) end = line.size();
+    std::wstring f = L"# zahradnice " + widen(std::to_string(rows) + "x" + std::to_string(cols)
+            + " score=" + std::to_string(score) + " steps=" + std::to_string(steps)
+            + " moves=" + std::to_string(moves) + (paused ? " paused" : "")
+            + " program=" + program) + L"\n";
+    for (int r = 1; r < rows; ++r) {
+        std::wstring line, ink;
+        size_t end = 0;             // what follows is blank
+        auto draw = [&](Derivation::G g) {
+            if (g.c == L' ') g = {L' ', 7, g.back, 0, 0};       // has no ink
+            const std::wstring s = sgr(g);
+            if (s != ink) line += ink = s;
+            line += g.c;
+        };
+        for (int c = 0; c < cols; ++c) {
+            const Cell& cell = cells[static_cast<size_t>(r) * cols + c];
+            const bool plain = same(cell.top, cell.under);
+            if (!plain) {
+                draw(cell.under);
+                // In the last column a terminal has not moved on yet, and
+                // backspace would go one too far.
+                line += c + 1 < cols ? L"\b" : L"\033[" + std::to_wstring(cols) + L"G";
             }
-            line.resize(end);
-            f << line << (end ? L"\033[0m\n" : L"\n");
+            draw(cell.top);
+            if (!plain || !same(cell.top, BLANK)) end = line.size();
         }
-        f.flush();
-        if (!f) return false;
+        line.resize(end);
+        f += line + (end ? L"\033[0m\n" : L"\n");
     }
+    if (!write_file(part, to_utf8(f))) return false;
     std::rename(path.c_str(), (path + "~").c_str());        // there may be none
     return std::rename(part.c_str(), path.c_str()) == 0;
 }
 
 bool Picture::read(const std::string& path) {
-    std::wifstream f(path);
-    if (!f) return false;
-    imbue_utf8(f);
+    std::string bytes;
+    if (!read_file(path, bytes)) return false;
+    const std::wstring f = from_utf8(bytes);
     std::wstring line;
-    if (!std::getline(f, line)) return false;
+    size_t pos = 0;
+    if (!next_line(f, pos, line)) return false;
     unsigned long long n = 0;
     if (std::swscanf(line.c_str(), L"# zahradnice %dx%d score=%d steps=%llu moves=%d",
                      &rows, &cols, &score, &n, &moves) != 5
@@ -117,7 +111,7 @@ bool Picture::read(const std::string& path) {
 
     cells.assign(static_cast<size_t>(rows) * cols, {BLANK, BLANK});
     std::vector<char> hit;
-    for (int r = 1; r < rows && std::getline(f, line); ++r) {
+    for (int r = 1; r < rows && next_line(f, pos, line); ++r) {
         Derivation::G ink = BLANK;
         hit.assign(cols, 0);
         int c = 0;
@@ -162,7 +156,7 @@ bool zg::load_picture(const std::string& from, const std::string& save,
     const std::string& path = from.empty() ? save : from;
     found = !path.empty() && picture.read(path);
     if (found || path.empty()) return true;
-    if (from.empty() && !std::ifstream(path)) return true;      // not saved yet
-    std::cerr << path << ": no picture of a program" << std::endl;
+    if (from.empty() && access(path.c_str(), R_OK) != 0) return true;      // not saved yet
+    std::fprintf(stderr, "%s: no picture of a program\n", path.c_str());
     return false;
 }

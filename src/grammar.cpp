@@ -6,11 +6,9 @@
 #include <cstring>
 #include <sys/stat.h>
 #include <zlib.h>
-#include <fstream>
 #include <algorithm>
 #include <climits>
 #include <cctype>
-#include <iostream>
 
 static std::string decompress_gzip_file(const std::string& filename) {
     gzFile file = gzopen(filename.c_str(), "rb");
@@ -107,9 +105,7 @@ std::string Grammar2D::loadFileWithIncludes(const std::string &fname, std::set<s
         content = decompress_gzip_file(filename);
         if (content.empty()) return "";
     } else {
-        std::ifstream file(filename);
-        if (!file.is_open()) return "";
-        content.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+        if (!read_file(filename, content)) return "";
     }
 
     resolved_includes.push_back(filename);
@@ -216,7 +212,7 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
     std::set<std::string> included_files;
     std::string content = loadFileWithIncludes(fname, included_files);
     if (!load_error.empty()) {
-        std::cerr << load_error << std::endl;
+        std::fprintf(stderr, "%s\n", load_error.c_str());
         return false;
     }
     if (content.empty()) return false;
@@ -277,7 +273,7 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
                                 "left", "middle", "right", "drag", "rightdrag", "wheelup", "wheeldown"};
                             if (sp == std::wstring::npos || sp + 1 >= args.size() || !known.count(event)) {
                                 load_error = fname + ": bad #mouse directive: " + event;
-                                std::cerr << load_error << std::endl;
+                                std::fprintf(stderr, "%s\n", load_error.c_str());
                                 return false;
                             }
                             mouse[event] = args[sp + 1];
@@ -285,7 +281,7 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
                                 int w = 0, h = 0;
                                 if (std::swscanf(args.c_str() + sp + 2, L"%d %d", &w, &h) != 2 || w < 1 || h < 1) {
                                     load_error = fname + ": bad #mouse tile, want <width> <height>: " + event;
-                                    std::cerr << load_error << std::endl;
+                                    std::fprintf(stderr, "%s\n", load_error.c_str());
                                     return false;
                                 }
                                 mouse_tile[args[sp + 1]] = {w, h};

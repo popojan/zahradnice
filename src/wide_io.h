@@ -1,135 +1,78 @@
 #ifndef WIDE_IO_H
 #define WIDE_IO_H
 
-#include <cstring>
-#include <ios>
-#include <locale>
+#include <cstdio>
 #include <string>
 
-// Program files are UTF-8 by definition (GRAMMAR.md), so every wide
-// file stream must carry UTF-8 regardless of the process locale — the
-// classic-locale codecvt dies on the first non-Latin-1 character and
-// silently fail-states the stream (empty dumps). File encoding is a
-// data-format contract, not an environment preference, so the facet is
-// hand-rolled: <codecvt> is deprecated in C++17 and removed in C++20,
-// while deriving from std::codecvt itself remains fully supported.
-// Decoding never fails: malformed bytes become U+FFFD (the robust-parser
-// philosophy), encoding sanitizes surrogates/out-of-range to U+FFFD.
-class Utf8Codecvt : public std::codecvt<wchar_t, char, std::mbstate_t> {
-public:
-    explicit Utf8Codecvt(std::size_t refs = 0)
-        : std::codecvt<wchar_t, char, std::mbstate_t>(refs) {}
-
-protected:
-    static int encode(unsigned long c, char *buf) {
-        if (c >= 0xD800 && (c <= 0xDFFF || c > 0x10FFFF)) c = 0xFFFD;
-        if (c < 0x80) { buf[0] = (char)c; return 1; }
-        if (c < 0x800) {
-            buf[0] = (char)(0xC0 | (c >> 6));
-            buf[1] = (char)(0x80 | (c & 0x3F));
-            return 2;
-        }
-        if (c < 0x10000) {
-            buf[0] = (char)(0xE0 | (c >> 12));
-            buf[1] = (char)(0x80 | ((c >> 6) & 0x3F));
-            buf[2] = (char)(0x80 | (c & 0x3F));
-            return 3;
-        }
-        buf[0] = (char)(0xF0 | (c >> 18));
-        buf[1] = (char)(0x80 | ((c >> 12) & 0x3F));
-        buf[2] = (char)(0x80 | ((c >> 6) & 0x3F));
-        buf[3] = (char)(0x80 | (c & 0x3F));
-        return 4;
-    }
-
-    // Decode one char at p (p < end). Returns bytes consumed and sets c;
-    // 0 means incomplete tail (need more input).
-    static int decode(const char *p, const char *end, unsigned long &c) {
-        unsigned char b = (unsigned char)*p;
-        int need;
-        if (b < 0x80) { c = b; return 1; }
-        else if ((b & 0xE0) == 0xC0) { need = 1; c = b & 0x1F; }
-        else if ((b & 0xF0) == 0xE0) { need = 2; c = b & 0x0F; }
-        else if ((b & 0xF8) == 0xF0) { need = 3; c = b & 0x07; }
-        else { c = 0xFFFD; return 1; }
-        if (end - p - 1 < need) return 0;
-        for (int i = 1; i <= need; ++i) {
-            unsigned char cb = (unsigned char)p[i];
-            if ((cb & 0xC0) != 0x80) { c = 0xFFFD; return 1; }
-            c = (c << 6) | (cb & 0x3F);
-        }
-        return need + 1;
-    }
-
-    result do_out(state_type &, const wchar_t *from, const wchar_t *from_end,
-                  const wchar_t *&from_next, char *to, char *to_end,
-                  char *&to_next) const override {
-        while (from < from_end) {
-            char buf[4];
-            int n = encode((unsigned long)*from, buf);
-            if (to_end - to < n) break;
-            std::memcpy(to, buf, n);
-            to += n;
-            ++from;
-        }
-        from_next = from;
-        to_next = to;
-        return from == from_end ? ok : partial;
-    }
-
-    result do_in(state_type &, const char *from, const char *from_end,
-                 const char *&from_next, wchar_t *to, wchar_t *to_end,
-                 wchar_t *&to_next) const override {
-        while (from < from_end && to < to_end) {
-            unsigned long c;
-            int n = decode(from, from_end, c);
-            if (n == 0) break;  // incomplete sequence: wait for more bytes
-            *to++ = (wchar_t)c;
-            from += n;
-        }
-        from_next = from;
-        to_next = to;
-        return from == from_end ? ok : partial;
-    }
-
-    result do_unshift(state_type &, char *to, char *,
-                      char *&to_next) const override {
-        to_next = to;
-        return ok;
-    }
-
-    int do_length(state_type &, const char *from, const char *end,
-                  std::size_t max) const override {
-        const char *p = from;
-        std::size_t count = 0;
-        while (p < end && count < max) {
-            unsigned long c;
-            int n = decode(p, end, c);
-            if (n == 0) break;
-            p += n;
-            ++count;
-        }
-        return (int)(p - from);
-    }
-
-    bool do_always_noconv() const noexcept override { return false; }
-    int do_encoding() const noexcept override { return 0; }
-    int do_max_length() const noexcept override { return 4; }
-};
-
+// Files are UTF-8 by definition (GRAMMAR.md), whatever the locale: a data
+// format, not a preference of the environment. Hence by hand, and with <cstdio>:
+// C++ streams alone are half of a static binary. Neither way can fail, what is
+// malformed or out of range becomes U+FFFD.
 inline std::string to_utf8(const std::wstring &w) {
-    std::string out(w.size() * 4, '\0');
-    std::mbstate_t state = std::mbstate_t();
-    const wchar_t *from_next;
-    char *to_next = &out[0];
-    Utf8Codecvt().out(state, w.data(), w.data() + w.size(), from_next,
-                      &out[0], &out[0] + out.size(), to_next);
-    out.resize(to_next - &out[0]);
+    std::string out;
+    out.reserve(w.size());
+    for (const wchar_t wc : w) {
+        unsigned long c = static_cast<unsigned long>(wc);
+        if (c >= 0xD800 && (c <= 0xDFFF || c > 0x10FFFF)) c = 0xFFFD;
+        if (c < 0x80) { out += static_cast<char>(c); continue; }
+        const int more = c < 0x800 ? 1 : c < 0x10000 ? 2 : 3;
+        static const unsigned char lead[] = {0, 0xC0, 0xE0, 0xF0};
+        out += static_cast<char>(lead[more] | (c >> (6 * more)));
+        for (int i = more - 1; i >= 0; --i)
+            out += static_cast<char>(0x80 | ((c >> (6 * i)) & 0x3F));
+    }
     return out;
 }
 
-inline void imbue_utf8(std::wios &s) {
-    s.imbue(std::locale(s.getloc(), new Utf8Codecvt));
+inline std::wstring from_utf8(const std::string &s) {
+    std::wstring out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size(); ++i) {
+        const unsigned char b = static_cast<unsigned char>(s[i]);
+        if (b < 0x80) { out += static_cast<wchar_t>(b); continue; }
+        const size_t more = (b & 0xE0) == 0xC0 ? 1 : (b & 0xF0) == 0xE0 ? 2 : (b & 0xF8) == 0xF0 ? 3 : 0;
+        unsigned long c = b & (0x3F >> more);
+        size_t k = 0;
+        while (k < more && i + k + 1 < s.size() && (s[i + k + 1] & 0xC0) == 0x80)
+            c = (c << 6) | (s[i + ++k] & 0x3F);
+        if (!more || k < more) { out += L'\xFFFD'; continue; }
+        out += static_cast<wchar_t>(c);
+        i += more;
+    }
+    return out;
+}
+
+inline std::string read_all(FILE *f) {
+    std::string out;
+    char buffer[4096];
+    for (size_t n; (n = std::fread(buffer, 1, sizeof(buffer), f)) > 0;) out.append(buffer, n);
+    return out;
+}
+
+inline bool read_file(const std::string &path, std::string &out) {
+    FILE *f = std::fopen(path.c_str(), "r");
+    if (!f) return false;
+    out = read_all(f);
+    std::fclose(f);
+    return true;
+}
+
+// `-` is stdout.
+inline bool write_file(const std::string &path, const std::string &data) {
+    const bool to_stdout = path == "-";
+    FILE *f = to_stdout ? stdout : std::fopen(path.c_str(), "w");
+    if (!f) return false;
+    const bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size();
+    return (to_stdout ? std::fflush(f) : std::fclose(f)) == 0 && ok;
+}
+
+// The next line of `text` from `pos` on, as std::getline would.
+inline bool next_line(const std::wstring &text, size_t &pos, std::wstring &line) {
+    if (pos >= text.size()) return false;
+    const size_t end = text.find(L'\n', pos);
+    line = text.substr(pos, end == std::wstring::npos ? end : end - pos);
+    pos = end == std::wstring::npos ? text.size() : end + 1;
+    return true;
 }
 
 #endif

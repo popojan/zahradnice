@@ -4,7 +4,6 @@
 
 #include "headless_runner.h"
 #include <clocale>
-#include <iostream>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -22,7 +21,7 @@ int main(int argc, char* argv[]) {
 
     auto need = [&](int i) -> bool {
         if (i + 1 >= argc) {
-            std::cerr << "missing value for " << argv[i] << "\n";
+            std::fprintf(stderr, "missing value for %s\n", argv[i]);
             return false;
         }
         return true;
@@ -32,7 +31,7 @@ int main(int argc, char* argv[]) {
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "-h" || a == "--help") {
-            std::cout <<
+            std::fputs(
                 "Usage: zahradnice-headless PROGRAM [options]\n"
                 "\n"
                 "A program that declares `#control <c> print <text>` is a filter: it runs until\n"
@@ -57,7 +56,7 @@ int main(int argc, char* argv[]) {
                 "  --save FILE               go on from FILE if it is there, and leave a new one\n"
                 "  --trace PATH              write event trace\n"
                 "  --stats PATH              write per-rule stats summary\n"
-                "  --param NAME=VALUE        override a #parameter (repeatable)\n";
+                "  --param NAME=VALUE        override a #parameter (repeatable)\n", stdout);
             return 0;
         }
         else if (a == "--input")       { if (!need(i)) return 1; opts.input_arg = argv[++i]; }
@@ -77,7 +76,7 @@ int main(int argc, char* argv[]) {
             std::string kv = argv[++i];
             size_t eq = kv.find('=');
             if (eq == std::string::npos || eq == 0) {
-                std::cerr << "--param expects NAME=VALUE\n";
+                std::fprintf(stderr, "--param expects NAME=VALUE\n");
                 return 1;
             }
             opts.params[kv.substr(0, eq)] = kv.substr(eq + 1);
@@ -86,21 +85,21 @@ int main(int argc, char* argv[]) {
             if (!need(i)) return 1;
             if (std::sscanf(argv[++i], "%d,%d", &opts.rows, &opts.cols) != 2
                 || opts.rows < 2 || opts.cols < 2) {
-                std::cerr << "bad --screen value\n";
+                std::fprintf(stderr, "bad --screen value\n");
                 return 1;
             }
         }
-        else if (!a.empty() && a[0] == '-') { std::cerr << "unknown option: " << a << "\n"; return 1; }
+        else if (!a.empty() && a[0] == '-') { std::fprintf(stderr, "unknown option: %s\n", a.c_str()); return 1; }
         else if (!seen_pos) { opts.config_path = a; seen_pos = true; }
-        else { std::cerr << "extra positional: " << a << "\n"; return 1; }
+        else { std::fprintf(stderr, "extra positional: %s\n", a.c_str()); return 1; }
     }
 
     if (opts.config_path.empty() && opts.from_path.empty() && opts.save_path.empty()) {
-        std::cerr << "missing program path\n";
+        std::fprintf(stderr, "missing program path\n");
         return 1;
     }
     if (opts.stream && !opts.input_arg.empty()) {
-        std::cerr << "--stream takes its bytes from stdin; drop --input\n";
+        std::fprintf(stderr, "--stream takes its bytes from stdin; drop --input\n");
         return 1;
     }
 
