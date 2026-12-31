@@ -71,4 +71,6 @@ So the engine compiles against glibc's and libstdc++'s own headers, unchanged bu
 - A stick mounted with `iocharset=ascii`, the default of `mount` here, refuses names beyond ASCII, so `žluťoučký kůň.txt` is `kun.txt` now.
 - Without its programs the system left with a message that was cleared at once. Now it stays until a key, or ten seconds.
 
-**Next.** Zahradnice itself on the Gigabyte. Then the editor.
+**Zahradnice on a real PC.** The menu and Flowers run on the Gigabyte, at 1024x768: garden, rain and flowers in colour, 2,634,634 steps on the status line when the photo was taken, and "very fast". The code is the one from QEMU, with nothing changed for the machine.
+
+**Next.** Keys in Snake, drawing in Cubes, a file saved by F12. Then the editor.
