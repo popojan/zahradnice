@@ -1,0 +1,29 @@
+# Journal
+
+Newest last. What was tried, what came out, what was decided and why.
+
+## 2026-12-31: the design, and a first boot
+
+**Wanted.** Zahradnice as its own operating system, from a USB stick, on PCs of today. Not read only: programs are to be written under it, as in the BASIC of a ZX80 or in Smalltalk.
+
+**Decided**
+
+- *UEFI, firmware kept alive.* A BIOS boot sector was the dearer idea, but new PCs do not start one. Driving the hardware ourselves would put the work into USB instead of zahradnice; a tiny Linux would do everything and be Linux.
+- *One engine, in this repository.* The language still changes, and equal traces are the best test there is.
+- *Own glyphs.* The programs use 640 characters beyond ASCII, 374 of them Canadian syllabics; no firmware font has those. 8x16 pixels each make about 10 kB.
+- *First boot first*, before any work on the engine, to meet Secure Boot early.
+- *An editor in C++, then live rules.* In the grammar it would take a rule for every key, and `@ & % ~ $` mean something there. The Smalltalk step looks cheap: the screen is the whole state already, so new rules can take over a living one.
+
+**Measured**
+
+- The engine calls about 64 functions of libc; those are to be replaced.
+- Of 456 programs 227 fit 24 lines and 346 fit 50 (many are short levels of Sokoban), so a page of source may well be a screen, as in Forth.
+
+**Sound.** First given up, then taken back. The PC speaker is no way out: on a Latitude 5400 the text console stays silent on `\a`. Not a proof against the hardware, as Fedora leaves the beep of the sound chip off (`CONFIG_SND_HDA_INPUT_BEEP_MODE=0`). The programs use six sounds, `clack click chime shot scream beep`; most can be computed, on Linux too, instead of loaded. Output through an HD Audio driver of our own, stage 5.
+
+**First boot.** clang and lld make a UEFI program of 2 kB with no other tools. In QEMU with OVMF it is on the screen in about 1.5 s. All four steps of stage 0 were tried once and work with `efi.h` as it is: vendor (`EDK II`), keys, files, return to the firmware.
+
+- `wchar_t` has 16 bits on the Windows target, but `-fno-short-wchar` makes it 32, as the engine expects. Whether C++ headers go along is a question for stage 2.
+- On the serial line ESC arrives late, for it might be the beginning of an arrow.
+
+**Next.** Fill in stage 0, then a real laptop.

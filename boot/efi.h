@@ -1,0 +1,137 @@
+// The part of UEFI that boot/ uses, written out by hand from the specification
+// (https://uefi.org/specifications). The firmware hands us tables of function
+// pointers; only the order of the fields matters, so what we do not call is
+// a void* keeping its place.
+#pragma once
+
+typedef unsigned char      u8;
+typedef unsigned short     u16;
+typedef unsigned int       u32;
+typedef unsigned long long u64;
+typedef u16   efi_char;             // text is UTF-16: u"like this"
+typedef u64   efi_status;           // 0 is success, errors have the top bit set
+typedef void *efi_handle;           // names a thing: a disk, a program, ...
+typedef void *efi_event;            // something that can be waited for
+
+#define EFI_ERROR(s) ((s) >> 63)
+
+// Every interface ("protocol") is asked for by a 128-bit name.
+typedef struct { u32 a; u16 b, c; u8 d[8]; } efi_guid;
+
+#define LOADED_IMAGE_GUID \
+    { 0x5B1B31A1, 0x9562, 0x11d2, { 0x8E, 0x3F, 0x00, 0xA0, 0xC9, 0x69, 0x72, 0x3B } }
+#define FILE_SYSTEM_GUID \
+    { 0x964e5b22, 0x6459, 0x11d2, { 0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b } }
+
+typedef struct { u64 signature; u32 revision, size, crc, reserved; } efi_header;
+
+// --- text out ---
+
+typedef struct efi_text_out efi_text_out;
+struct efi_text_out {
+    void *reset;
+    efi_status (*print)(efi_text_out *, const efi_char *);      // OutputString
+    void *test_string, *query_mode, *set_mode;
+    efi_status (*set_attribute)(efi_text_out *, u64);           // fore | back << 4
+    efi_status (*clear)(efi_text_out *);                        // ClearScreen
+    efi_status (*set_cursor)(efi_text_out *, u64 col, u64 row);
+    efi_status (*enable_cursor)(efi_text_out *, u8 visible);
+    void *mode;
+};
+
+// --- keys ---
+
+typedef struct { u16 scan; efi_char ch; } efi_key;              // ch is 0 for arrows and the like
+enum { SCAN_UP = 1, SCAN_DOWN, SCAN_RIGHT, SCAN_LEFT, SCAN_ESC = 0x17 };
+
+typedef struct efi_text_in efi_text_in;
+struct efi_text_in {
+    void *reset;
+    efi_status (*read_key)(efi_text_in *, efi_key *);           // does not wait: error if there is none
+    efi_event wait_for_key;
+};
+
+// --- files ---
+
+#define FILE_READ       1ull
+#define FILE_DIRECTORY  0x10ull
+
+typedef struct {
+    u64 size;                       // of this record, name included
+    u64 file_size, disk_size;
+    u8  created[16], accessed[16], modified[16];
+    u64 attribute;                  // & FILE_DIRECTORY
+    efi_char name[];                // ends with 0
+} efi_file_info;
+
+typedef struct efi_file efi_file;
+struct efi_file {
+    u64 revision;
+    efi_status (*open)(efi_file *, efi_file **out, const efi_char *name, u64 mode, u64 attributes);
+    efi_status (*close)(efi_file *);
+    void *delete_;
+    // On a directory each read gives one efi_file_info; *size is 0 after the last.
+    efi_status (*read)(efi_file *, u64 *size, void *buffer);
+    void *write, *get_position, *set_position, *get_info, *set_info, *flush;
+};
+
+typedef struct efi_file_system efi_file_system;
+struct efi_file_system {
+    u64 revision;
+    efi_status (*open_volume)(efi_file_system *, efi_file **root);
+};
+
+// What the firmware knows about a program it started: us.
+typedef struct {
+    u32 revision;
+    efi_handle parent;
+    void *system;
+    efi_handle device;              // where we were loaded from
+} efi_loaded_image;
+
+// --- services ---
+
+typedef struct {
+    efi_header header;
+    void *raise_tpl, *restore_tpl;
+    void *allocate_pages, *free_pages, *get_memory_map, *allocate_pool, *free_pool;
+    void *create_event, *set_timer;
+    efi_status (*wait_for_event)(u64 n, efi_event *, u64 *which);
+    void *signal_event, *close_event, *check_event;
+    void *install_protocol, *reinstall_protocol, *uninstall_protocol;
+    efi_status (*handle_protocol)(efi_handle, const efi_guid *, void **out);
+    void *reserved, *register_notify, *locate_handle, *locate_device_path, *install_table;
+    void *load_image, *start_image, *exit, *unload_image, *exit_boot_services;
+    void *next_count;
+    efi_status (*stall)(u64 microseconds);
+    efi_status (*set_watchdog)(u64 seconds, u64 code, u64 size, efi_char *why);
+} efi_boot_services;
+
+typedef struct {
+    efi_header header;
+    efi_char *vendor;               // who wrote this firmware
+    u32 revision;
+    efi_handle in_handle;
+    efi_text_in *in;
+    efi_handle out_handle;
+    efi_text_out *out;
+    efi_handle err_handle;
+    efi_text_out *err;
+    void *runtime;
+    efi_boot_services *boot;
+} efi_system;
+
+// A field left out above would shift all that follow; these are the offsets of the specification.
+#define AT(type, field, offset) _Static_assert(__builtin_offsetof(type, field) == (offset), #field)
+AT(efi_system, in, 48);
+AT(efi_system, out, 64);
+AT(efi_system, boot, 96);
+AT(efi_boot_services, wait_for_event, 96);
+AT(efi_boot_services, handle_protocol, 152);
+AT(efi_boot_services, stall, 248);
+AT(efi_boot_services, set_watchdog, 256);
+AT(efi_text_out, set_attribute, 40);
+AT(efi_file, read, 32);
+AT(efi_file_info, name, 80);
+AT(efi_loaded_image, device, 24);
+#undef AT
