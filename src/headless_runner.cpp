@@ -333,8 +333,10 @@ int run_headless_input(const HeadlessOptions& given) {
                     w.log_program_unload(config, score);
                     w.dump_stats_for_program(config);
                     w.log_program_load(config, score);
-                    w.init(true);
+                    world = g.world(opts.rows, opts.cols);
+                    disp.resize(world.first, world.second);
                     w.reset(g, world.first, world.second);
+                    w.init(true);
                     w.start();
                 } else if (const std::string to = leave_for(action, config, initial_config);
                            !to.empty()) {

@@ -169,6 +169,15 @@ def large(binary):
     check('world-has-its-size-again', any('>' in r for r in s[1:]) and '▮' not in ''.join(s), s[:3])
     d.done()
 
+    d = Desk(binary, a='#\n' + GROW + '#control C clear\n=C>c>\n@@@\n')
+    d.type(F4, b'#world 200 60', *[DOWN] * 2, *[RIGHT] * 9, b' ', F5, b'c')
+    d.type(F4, *[HOME, UP, UP, HOME], b'#world 200 60', F5)
+    time.sleep(.2)
+    d.type(b'c', F4)
+    time.sleep(.2)
+    check('restart-takes-the-new-size', '61x200' in (d.file('changes/programs/a.cfg.ansi') or '')[:60], (d.file('changes/programs/a.cfg.ansi') or '')[:60])
+    d.done()
+
     d = Desk(binary, a=GROW + '# more\n' * 2000)
     d.type(F4)
     s = d.screen()

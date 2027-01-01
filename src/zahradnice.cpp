@@ -1269,8 +1269,11 @@ int main(int argc, char *argv[]) {
                             w.log_program_unload(config, score);
                             w.dump_stats_for_program(config);
                             w.log_program_load(config, score);
-                            w.init(true);  // Clear the screen
-                            w.reset(cfg, row, col);  // Re-apply starting symbols
+                            std::tie(row, col) = cfg.world(eff_row, eff_col);   // a world brought back may have had another
+                            top = left = 0;
+                            w.set_render_offset(off_row, off_col);
+                            w.reset(cfg, row, col);
+                            w.init(true);
                             w.start();  // Start the derivation
                         } else if (action.compare(0, 5, "save ") == 0 || action.compare(0, 5, "load ") == 0) {
                             const std::string path = resolve_program_path(action.substr(5), config);
