@@ -121,17 +121,22 @@ static void draw(u32 *to, u32 stride, wchar_t ch, u32 cells, u32 fore, u32 back)
     }
 }
 
-// The mouse is an arrow in the cell it is in: to programs a mouse is a cell.
+// The mouse is an arrow whose tip is at the pixel it points to. To programs it is
+// the cell of that pixel.
 static bool pointing;
 static int pointer_r, pointer_c;
-static void draw_arrow(u32 *to, u32 stride) {
+static long mouse_x, mouse_y;                       // in pixels; a count of the mouse is one
+// The part of it that lies on a strip of `width` pixels and one row of cells.
+static void draw_arrow(u32 *to, u32 stride, long x0, long y0, long width) {
     static const u8 white[] = {0, 64, 96, 112, 120, 124, 126, 124, 120, 88, 12, 12, 0, 0, 0, 0};
     static const u8 black[] = {192, 160, 144, 136, 132, 130, 129, 130, 132, 164, 210, 18, 14, 0, 0, 0};
-    for (u32 y = 0; y < 16 * scale; ++y)
-        for (u32 x = 0; x < 8 * scale; ++x) {
+    for (long y = 0; y < 16 * static_cast<long>(scale); ++y)
+        for (long x = 0; x < 8 * static_cast<long>(scale); ++x) {
+            const long px = mouse_x + x - x0, py = mouse_y + y - y0;
+            if (px < 0 || py < 0 || px >= width || py >= 16 * static_cast<long>(scale)) continue;
             const u8 bit = static_cast<u8>(128 >> (x / scale));
-            if (white[y / scale] & bit) to[y * stride + x] = 0xffffff;
-            else if (black[y / scale] & bit) to[y * stride + x] = 0;
+            if (white[y / scale] & bit) to[py * stride + px] = 0xffffff;
+            else if (black[y / scale] & bit) to[py * stride + px] = 0;
         }
 }
 
@@ -169,8 +174,7 @@ void Terminal::show() {
                 draw(strip.data() + static_cast<size_t>(c - first) * w, stride, cell.ch, c + 1 < cols_ && !row[c + 1].ch ? 2 : 1,
                      colour(p.fore, cell.attrs & zg::ATTR_BOLD, cell.attrs & zg::ATTR_DIM), colour(p.back, false, false));
             }
-            if (pointing && r == pointer_r && pointer_c >= first && pointer_c <= last)
-                draw_arrow(strip.data() + static_cast<size_t>(pointer_c - first) * w, stride);
+            if (pointing) draw_arrow(strip.data(), stride, static_cast<long>(first) * w, static_cast<long>(r) * 16 * scale, static_cast<long>(last - first + 1) * w);
             paint(strip.data(), stride, left + static_cast<u32>(first) * w, top + static_cast<u32>(r) * 16 * scale,
                   static_cast<u32>(last - first + 1) * w, 16 * scale);
         }
@@ -181,7 +185,6 @@ void Terminal::show() {
 // --- mouse ---
 
 static std::vector<efi_pointer *> pointers;
-static long mouse_x, mouse_y;                       // in pixels; a count of the mouse is one
 static u64 mouse_read;
 static int held;                                    // button, or 0
 
@@ -217,19 +220,27 @@ void Terminal::listen_mouse(bool buttons, bool drag) {
     stale = true;
 }
 
+// The cells the arrow lies on, at most two by two.
+static void touch(const Terminal &t, std::vector<size_t> &touched) {
+    for (int r = pointer_r; r < std::min(pointer_r + 2, t.rows()); ++r)
+        for (int c = pointer_c; c < std::min(pointer_c + 2, t.cols()); ++c)
+            touched.push_back(static_cast<size_t>(r) * t.cols() + c);
+}
+
 static void tell_mouse(Terminal &t, bool drag, std::vector<size_t> &touched) {
     for (efi_pointer *p : pointers) {
         efi_motion m = {};
         if (EFI_ERROR(p->state(p, &m))) continue;
+        const long old_x = mouse_x, old_y = mouse_y;
         mouse_x = std::clamp<long>(mouse_x + m.x, 0, t.cols() * 8 * scale - 1);
         mouse_y = std::clamp<long>(mouse_y + m.y, 0, t.rows() * 16 * scale - 1);
         const int r = static_cast<int>(mouse_y / (16 * scale)), c = static_cast<int>(mouse_x / (8 * scale));
         const bool moved = r != pointer_r || c != pointer_c;
-        if (moved) {
-            touched.push_back(static_cast<size_t>(pointer_r) * t.cols() + pointer_c);
+        if (mouse_x != old_x || mouse_y != old_y) {
+            touch(t, touched);
             pointer_r = r;
             pointer_c = c;
-            touched.push_back(static_cast<size_t>(r) * t.cols() + c);
+            touch(t, touched);
         }
         // As xterm has it: motion is told while a button is down.
         if (moved && held && drag) t.mouse.push_back({Terminal::MouseEvent::MOVE, held, r, c});

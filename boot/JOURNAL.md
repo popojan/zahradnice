@@ -175,4 +175,6 @@ Characters no keyboard has: Ctrl-U and the code, `2588` for a full block. It is 
 
 **A stick in a file.** `make -C boot image`: 64 MB with one partition, 1.4 MB packed. It starts in QEMU from a USB disk; on a real PC only the copied stick has been tried.
 
+The arrow of the mouse is where the mouse is, to the pixel; it used to stand in the corner of a cell, which misled in Mines.
+
 **Next, an adventure:** the same on a microcontroller, a board that wakes up in the garden.
