@@ -43,9 +43,10 @@ static std::wstring render_statusline(int score, int steps, int moves) {
 
 // The coloured screenshot, and what --save leaves: --from goes on from either.
 static bool save_picture(const std::string& path, const Derivation& w, const std::string& program,
-                         int score, int moves, bool paused) {
+                         int score, int moves, bool paused, const std::string& caller = "") {
     zg::Picture p;
     p.take(w);
+    p.caller = caller;
     p.program = program;
     p.score = score;
     p.moves = moves;
@@ -910,8 +911,30 @@ int main(int argc, char *argv[]) {
 
     std::wstring preserved_rule_lhsa;  // Preserve only display info across switches
 
+    // Programs are changed from inside: F4 puts the world aside and shows the
+    // source to programs/edit.cfg, a program like any other. See GRAMMAR.md, "Changing programs".
+    static const std::string EDITOR = "programs/edit.cfg";
+    zg::use_changes = true;
+    std::map<std::string, std::string> callers;     // who was left for whom: {caller}
+    std::string source;                             // to be shown, not run
+    // Said in place of the last rule, which a busy program would overwrite at once.
+    std::wstring notice;
+    std::chrono::steady_clock::time_point notice_ends;
+    auto tell = [&](const std::string& s) {
+        notice = from_utf8(s);
+        notice_ends = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+    };
+    auto show_source = [&](const std::string& path) {
+        std::string text;
+        if (!read_file(zg::changed(path), text)) tell("no " + path);
+        else if (!zg::fits(text, eff_row, eff_col)) tell("too large for this screen: " + path);
+        else { source = path; return true; }
+        return false;
+    };
+
     std::string why;                // the program gave up
     while (config != "quit") {
+        if (!prev_config.empty() && config != prev_config && !resuming) callers[config] = prev_config;
         // Mark program transition: unload previous, load new
         if (!prev_config.empty()) {
             w.log_program_unload(prev_config, score);
@@ -937,7 +960,15 @@ int main(int argc, char *argv[]) {
             // Load and cache new program. Overrides reach the top-level
             // program only, so the path alone still keys the cache.
             if (config == initial_config) cfg.param_overrides = param_overrides;
+            if (callers.count(config)) cfg.param_overrides["caller"] = zg::path_from(config, callers[config]);
             if (cfg.loadFromFile(config) == false) {
+                // Spoilt by its own author: back to the source.
+                if (zg::changed(config) != config && config != EDITOR && show_source(config)) {
+                    tell(cfg.load_error.empty() ? "cannot be read" : cfg.load_error);
+                    resuming = false;
+                    config = EDITOR;
+                    continue;
+                }
                 std::fprintf(stderr, "Program %s not found, exiting.\n", config.c_str());
                 err = 1;
                 break;
@@ -957,8 +988,10 @@ int main(int argc, char *argv[]) {
             }
 
             // Cache the loaded program and sounds
-            program_cache[config] = cfg;
-            sound_cache[config] = sounds;
+            if (!cfg.params.count("caller")) {
+                program_cache[config] = cfg;
+                sound_cache[config] = sounds;
+            }
         }
 
         // Initialize elapsed counts for all timing characters
@@ -979,7 +1012,13 @@ int main(int argc, char *argv[]) {
 
         //top row reserved as status line
         w.reset(cfg, row, col);
-        w.init(clear);
+        w.init(clear || resuming || !source.empty());
+        if (!source.empty()) {
+            std::string text;
+            read_file(zg::changed(source), text);
+            zg::put_text(text, w);
+            source.clear();
+        }
         clear = false;  // Subsequent program switches preserve state
         if (resuming) picture.put(w);
         else w.start(came_from.empty() ? 0 : zg::entry_key(cfg, config, came_from));
@@ -1007,7 +1046,7 @@ int main(int argc, char *argv[]) {
                 score, static_cast<int>(w.get_event_step()), moves);
 
             // Render right part (rule display)
-            std::wstring lhsa_truncated = rule.lhsa;
+            std::wstring lhsa_truncated = std::chrono::steady_clock::now() < notice_ends ? notice : rule.lhsa;
             int display_width = wcswidth(lhsa_truncated.c_str(), lhsa_truncated.length());
             if (display_width < 0) display_width = lhsa_truncated.length(); // fallback for non-printable chars
 
@@ -1087,6 +1126,12 @@ int main(int argc, char *argv[]) {
                 key = Terminal::NONE;
             }
             wch = key;
+            if (key != Terminal::NONE && key & Terminal::TEXT) {     // a letter, and not the key of its number
+                w.set_letter(key & ~Terminal::TEXT);
+                wch = L'?';
+            } else {
+                w.set_letter(0);
+            }
             // A key goes ahead of queued mouse events, clocks after them.
             Placed click = {0, -1, -1};
             if (key == Terminal::NONE && !clicks.empty()) {
@@ -1144,7 +1189,7 @@ int main(int argc, char *argv[]) {
 
                 if (txt_success || ansi_success) {
                     // Set feedback message to be displayed in next loop iteration
-                    rule.lhsa = L"Screenshot saved";
+                    tell("Screenshot saved");
                     touch_frame();
                     // Log as event for replay parity
                     if (trace_fp) {
@@ -1152,6 +1197,22 @@ int main(int argc, char *argv[]) {
                                      (unsigned long long)w.get_event_step(),
                                      timestamp_base);
                     }
+                }
+            }
+
+            if (wch == Terminal::F0 + 4) {
+                if (!show_source(config)) {
+                    touch_frame();
+                } else if (!save_picture(zg::change_of(config + ".ansi"), w, config, score, moves, paused,
+                                         callers.count(config) ? callers[config] : "")) {
+                    tell("cannot write");
+                    source.clear();
+                    touch_frame();
+                } else {
+                    was_running = true;
+                    callers[EDITOR] = config;
+                    config = EDITOR;
+                    break;
                 }
             }
 
@@ -1185,6 +1246,30 @@ int main(int argc, char *argv[]) {
                             w.init(true);  // Clear the screen
                             w.reset(cfg, row, col);  // Re-apply starting symbols
                             w.start();  // Start the derivation
+                        } else if (action.compare(0, 5, "save ") == 0 || action.compare(0, 5, "load ") == 0) {
+                            const std::string path = resolve_program_path(action.substr(5), config);
+                            const bool world = path.ends_with(".ansi");
+                            if (action[0] == 's') {
+                                const bool ok = world ? save_picture(zg::change_of(path), w, config, score, moves, paused)
+                                                      : zg::write_whole(zg::change_of(path), zg::text_of(w));
+                                tell((ok ? "saved " : "cannot write ") + zg::change_of(path));
+                                program_cache.clear();
+                                sound_cache.clear();
+                            } else if (!world) {
+                                if (show_source(path)) break;
+                            } else if (zg::Picture p; p.read(zg::changed(path)) && p.rows == eff_row && p.cols == eff_col) {
+                                picture = p;
+                                score = p.score;
+                                moves = p.moves;
+                                was_running = !p.paused;
+                                paused = p.paused;
+                                config = p.program;
+                                if (!p.caller.empty()) callers[config] = p.caller;
+                                resuming = true;
+                                break;
+                            } else {
+                                tell("no such world: " + path);
+                            }
                         } else if (const std::string to = zg::leave_for(action, config, initial_config);
                                    !to.empty()) {
                             if (to != config) came_from = config;

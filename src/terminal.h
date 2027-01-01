@@ -13,8 +13,9 @@ public:
     // for programs use some of them as triggers.
     enum Key {
         NONE = -1, DOWN = 0x102, UP, LEFT, RIGHT, HOME, BACKSPACE, F0,
-        DEL = 0x14A, INS, PAGE_DOWN = 0x152, PAGE_UP, END = 0x168, BACK_TAB = 0x161,
-        MOUSE = 0x199, RESIZE
+        DEL = 0x14A, INS, PAGE_DOWN = 0x152, PAGE_UP, ENTER = 0x157, END = 0x168, BACK_TAB = 0x161,
+        MOUSE = 0x199, RESIZE,
+        TEXT = 1 << 24      // added to a letter that has the number of such a key
     };
     struct MouseEvent {
         enum Kind { PRESS, RELEASE, MOVE } kind;
@@ -55,6 +56,7 @@ private:
     void resize(int rows, int cols);
     void lay_row(int r, std::vector<Cell>& row) const;
     static int width_of(wchar_t ch);
+    static int typed(wchar_t ch) { return zg::is_named_key(ch) ? ch | TEXT : ch; }
     void enter();
     void measure();
     void send(const std::string& s);

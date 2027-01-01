@@ -124,9 +124,13 @@ clean:
 TESTS := $(shell find tests -name '*.input' 2>/dev/null | sort)
 
 .PHONY: test test-dumps test-idle test-menu test-lint test-params test-trace \
-        test-control test-stream test-matcher test-clocks test-mouse test-games test-picture test-tools test-terminal update-tests
+        test-control test-stream test-matcher test-clocks test-mouse test-games test-picture test-tools test-terminal test-edit update-tests
 
-test: test-dumps test-idle test-menu test-lint test-params test-trace test-control test-stream test-matcher test-clocks test-mouse test-games test-picture test-tools test-terminal
+test: test-dumps test-idle test-menu test-lint test-params test-trace test-control test-stream test-matcher test-clocks test-mouse test-games test-picture test-tools test-terminal test-edit
+
+# Changing programs from inside: see tests/edit.py.
+test-edit: zahradnice
+	@python3 tests/edit.py ./zahradnice
 
 # Keys, wide characters, resizing, leaving: see tests/terminal.py.
 test-terminal: zahradnice

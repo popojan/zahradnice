@@ -84,8 +84,9 @@ std::string Grammar2D::loadFileWithIncludes(const std::string &fname, std::set<s
     struct stat buffer;
     std::string filename = fname;
 
-    // Try original filename first (only if it's a regular file)
-    if (stat(filename.c_str(), &buffer) == 0 && S_ISREG(buffer.st_mode)) {
+    // Changed, or the original (only if it's a regular file)
+    if (const std::string own = zg::changed(fname); own != fname) filename = own;
+    else if (stat(filename.c_str(), &buffer) == 0 && S_ISREG(buffer.st_mode)) {
         // File exists as-is
     }
     // If not .cfg, try adding /index.cfg
@@ -626,7 +627,8 @@ void Grammar2D::compile(Rule &rule) const {
             if (c == L'&') c = rule.ctxrep;
             if (c == L' ') continue;
             rule.writes.push_back({static_cast<short>(br - rule.rq), static_cast<short>(bc - rule.cq),
-                                   blank(c), c == L'$', transient_chars.count(c) > 0});
+                                   blank(c), c == L'$', transient_chars.count(c) > 0,
+                                   ch == L'@' && rule.typed()});
         }
     }
     auto pin = std::find_if(reads.begin() + 1, reads.end(), [](const Read &r) { return r.exact(); });
@@ -766,7 +768,7 @@ const std::unordered_set<wchar_t>& Derivation::anchors_for(wchar_t key) {
     std::unordered_set<wchar_t> a;
     for (const auto &rr : g.R) {
         for (const auto &rrr : rr.second) {
-            if (rrr.key == key || rrr.key == L'?') a.insert(rrr.lhs);
+            if (g.hears(rrr, key)) a.insert(rrr.lhs);
         }
     }
     return anchor_cache.emplace(key, std::move(a)).first->second;
@@ -786,7 +788,7 @@ const Derivation::RuleIndex& Derivation::rules_for(wchar_t anchor, wchar_t key) 
         // Index on the probe cell most of the family shares.
         std::map<std::pair<int, int>, int> tally;
         for (const auto &r : rs)
-            if ((r.key == key || r.key == L'?') && pinned(r))
+            if (g.hears(r, key) && pinned(r))
                 ++tally[{r.reads[1].dr, r.reads[1].dc}];
         int best = 0;
         for (const auto &t : tally)
@@ -795,7 +797,7 @@ const Derivation::RuleIndex& Derivation::rules_for(wchar_t anchor, wchar_t key) 
         idx.has_probe = best > 0;
         for (size_t i = 0; i < rs.size(); ++i) {
             const auto &r = rs[i];
-            if (!(r.key == key || r.key == L'?')) continue;
+            if (!g.hears(r, key)) continue;
             if (idx.has_probe && pinned(r)
                 && r.reads[1].dr == idx.dr && r.reads[1].dc == idx.dc)
                 idx.by_char[r.reads[1].a].push_back(static_cast<uint32_t>(i));
@@ -907,7 +909,7 @@ Derivation::Active& Derivation::active_for(wchar_t key) {
     std::set<std::tuple<wchar_t, int, int, wchar_t>> readers;
     for (const auto &rr : g.R)
         for (const auto &rule : rr.second) {
-            if (rule.key != key && rule.key != L'?') continue;
+            if (!g.hears(rule, key)) continue;
             for (size_t i = 1; i < rule.reads.size(); ++i) {
                 const auto &rd = rule.reads[i];
                 for (wchar_t ch : {rd.a, rd.b})
@@ -966,7 +968,7 @@ bool Derivation::step_incremental(wchar_t key, int &score, Grammar2D::Fired *fir
 
 bool Derivation::fire(wchar_t key, int r, int c, const Grammar2D::Rule &rule, size_t idx,
                       int &score, Grammar2D::Fired *fired, char src) {
-    apply(r, c, rule);
+    apply(r, c, rule, key);
     *fired = rule;
     score += rule.reward;
     if (stats_fp) ++stats[stats_key(rule.lhs, idx)].applied;
@@ -1046,17 +1048,18 @@ std::vector<CellProbe> Derivation::explain(int r, int c, const Grammar2D::Rule &
     return probes;
 }
 
-void Derivation::apply(int r, int c, const Grammar2D::Rule &rule) {
+void Derivation::apply(int r, int c, const Grammar2D::Rule &rule, wchar_t key) {
     for (const auto &w : rule.writes) {
         const int wr = wrap_row(r + w.dr), wc = wrap_col(c + w.dc), cell = wr * col + wc;
         G &mem = memory[cell];
         G d = {w.c, rule.fore, rule.back, rule.fore_attrs, rule.back_attrs};
+        if (w.typed) d.c = quoted(key == L'?' && letter ? letter : key);
         if (w.restore) d = mem;
         else if (rule.back > 7) { d.back = mem.back; d.back_attrs = mem.back_attrs; }
 
         const wchar_t old_screen = screen_chars[cell], old_memc = mem.c;
         const int pair = getColor(d.fore, d.back), attrs = d.fore_attrs | d.back_attrs;
-        if (display_) display_->put(wr, wc, d.c, pair, attrs);
+        if (display_) display_->put(wr, wc, awake(d.c), pair, attrs);
         screen_chars[cell] = d.c;
         ink[cell] = {static_cast<short>(pair), static_cast<short>(attrs)};
         // A transient character leaves what is underneath, but for the paper.
@@ -1084,7 +1087,7 @@ void Derivation::paint(int cell, const G &top, const G &under) {
     ink[cell] = {static_cast<short>(pair), static_cast<short>(top.fore_attrs)};
     memory[cell] = under;
     active_valid = false;
-    if (display_ && (top.c != L' ' || top.back)) display_->put(cell / col, cell % col, top.c, pair, top.fore_attrs);
+    if (display_ && (top.c != L' ' || top.back)) display_->put(cell / col, cell % col, awake(top.c), pair, top.fore_attrs);
 }
 
 int Derivation::getColor(char fore, char back) {
@@ -1092,10 +1095,10 @@ int Derivation::getColor(char fore, char back) {
     return known ? fore * 8 + back + 1 : -1;
 }
 
-bool Derivation::apply_recorded(wchar_t lhs, size_t idx, int ro, int co) {
+bool Derivation::apply_recorded(wchar_t lhs, size_t idx, int ro, int co, wchar_t key) {
     auto it = g.R.find(lhs);
     if (it == g.R.end() || idx >= it->second.size()) return false;
-    apply(ro, co, it->second[idx]);
+    apply(ro, co, it->second[idx], key);
     return true;
 }
 
@@ -1230,6 +1233,20 @@ void Derivation::dump_stats_for_program(const std::string &path) {
     fprintf(stats_fp, "\n");
     fflush(stats_fp);
     stats.clear();
+}
+
+bool zg::use_changes = false;
+
+std::string zg::change_of(const std::string& path) {
+    const std::string dir = path.substr(0, path.find('/') + 1);
+    if (dir == "user/" || dir == "changes/") return path;
+    return "changes/" + path.substr(std::min(path.find_first_not_of("./"), path.size()));
+}
+
+std::string zg::changed(const std::string& path) {
+    struct stat buffer;
+    const std::string own = change_of(path);
+    return use_changes && own != path && stat(own.c_str(), &buffer) == 0 && S_ISREG(buffer.st_mode) ? own : path;
 }
 
 // One name for one file: `a/../b` is `b`, for paths are compared.

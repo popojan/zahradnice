@@ -68,6 +68,7 @@ public:
         short dr, dc;
         wchar_t c;
         bool restore, transient;
+        bool typed;             // not `c`, but the key that was pressed
     };
     static const wchar_t NONE = static_cast<wchar_t>(-1);   // on no screen
 
@@ -95,7 +96,17 @@ public:
         wchar_t ctxrep;
         double weight;
         int source_line = 0;
+        bool typed() const { return key == L'?' && rep == L'?'; }
     };
+
+    // Does the rule listen to this trigger? `?` is any; but one that writes the key
+    // listens to characters only, neither to arrows nor to clocks.
+    bool hears(const Rule &rule, wchar_t trigger) const {
+        if (rule.key == trigger) return true;
+        if (rule.key != L'?') return false;
+        return !rule.typed() || (trigger >= L' ' && trigger != 0x7f
+                                 && !zg::is_named_key(trigger) && !timing_chars.count(trigger));
+    }
 
     typedef std::vector<Rule> Rules;
     std::unordered_set<wchar_t> sounds;
@@ -245,6 +256,15 @@ public:
     G shown(int cell) const;
     void paint(int cell, const G &top, const G &under);
     void set_event_step(uint64_t n) { event_step = n; }
+    // A text on the screen names symbols and is not them: one the program knows is
+    // put there asleep, as a character that looks the same and is another.
+    static constexpr wchar_t ASLEEP = 0x100000;
+    static wchar_t awake(wchar_t c) { return c >= ASLEEP ? c - ASLEEP : c; }
+    wchar_t quoted(wchar_t c) const { return c < 0x10000 && (g.R.count(c) || g.transient_chars.count(c)) ? c + ASLEEP : c; }
+    // What is written at a cell, under anything transient.
+    wchar_t beneath(int cell) const { return awake(g.transient_chars.count(screen_chars[cell]) ? memory[cell].c : screen_chars[cell]); }
+    // The letter a trigger `?` stands for, when its number is that of a named key.
+    void set_letter(wchar_t c) { letter = c; }
 
     void reset(const Grammar2D &g, int row, int col);
 
@@ -305,7 +325,7 @@ public:
     void dump_memory(FILE *fp, uint64_t step) const;
     uint64_t get_event_step() const { return event_step; }
     // Trajectory replay: force-execute a previously-recorded apply.
-    bool apply_recorded(wchar_t lhs, size_t idx, int ro, int co);
+    bool apply_recorded(wchar_t lhs, size_t idx, int ro, int co, wchar_t key);
     // Set the output backend. nullptr = no rendering (engine state still
     // lives in screen_chars[] + memory[], so headless dumps work).
     void set_display(Display* d) { display_ = d; }
@@ -341,7 +361,8 @@ public:
 
 private:
     bool matches(int r, int c, const Grammar2D::Rule &rule) const;
-    void apply(int r, int c, const Grammar2D::Rule &rule);
+    void apply(int r, int c, const Grammar2D::Rule &rule, wchar_t key);
+    wchar_t letter = 0;
     // One step among the anchors of a rectangle, by looking at all of them.
     bool step_scan(wchar_t key, int r0, int r1, int c0, int c1,
                    int &score, Grammar2D::Fired *fired, char src);
@@ -424,6 +445,14 @@ private:
 };
 
 namespace zg {
+    // Programs are changed without touching them: a file of the same path under
+    // changes/ is read instead. Off unless a front end wants it.
+    extern bool use_changes;
+    // The file to read for `path`, and the one to write. What is in user/ or in
+    // changes/ already stands for itself.
+    std::string changed(const std::string& path);
+    std::string change_of(const std::string& path);
+
     // Resolve a `#program` target relative to the program naming it, applying
     // the same completion loadFromFile does (`.gz`, `<dir>/index.cfg`). Lives
     // here rather than in the curses main because both front ends switch

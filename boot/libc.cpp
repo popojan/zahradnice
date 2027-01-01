@@ -352,6 +352,12 @@ int stat(const char *__restrict path, struct stat *__restrict to) noexcept {
     to->st_mode = as_info(info)->attribute & FILE_DIRECTORY ? S_IFDIR | 0755 : S_IFREG | 0644;
     return 0;
 }
+int mkdir(const char *path, mode_t) noexcept {
+    efi_file *f;
+    if (!root || EFI_ERROR(root->open(root, &f, firmware_path(path).c_str(), FILE_READ | FILE_WRITE | FILE_CREATE, FILE_DIRECTORY))) return -1;
+    f->close(f);
+    return 0;
+}
 int access(const char *path, int) noexcept { struct stat s; return stat(path, &s); }
 
 FILE *fopen(const char *__restrict path, const char *__restrict mode) {

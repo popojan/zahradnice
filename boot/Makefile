@@ -64,8 +64,12 @@ build/unifont.hex:
 	@mkdir -p $(@D)
 	curl -sSfL $(UNIFONT) | gzip -dc > $@
 
-files:
+build/font.bin: font.py build/unifont.hex
+	python3 font.py build/unifont.hex --all > $@
+
+files: build/font.bin
 	@mkdir -p build/esp
+	cp build/font.bin build/esp/
 	cd .. && git ls-files -z -- 'programs/*.cfg' 'demos/*.cfg' 'experiments/*.cfg' | \
 		grep -zv archived | xargs -0 cp --parents -t boot/build/esp
 	cp -r stick/. build/esp/

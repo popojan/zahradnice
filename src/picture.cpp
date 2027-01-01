@@ -2,6 +2,7 @@
 #include "wide_io.h"
 #include <cstdio>
 #include <cstdlib>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace {
@@ -42,6 +43,59 @@ std::string narrow(const std::wstring& s) {
 
 using namespace zg;
 
+static void make_folders(const std::string& path) {
+    for (size_t at = 1; (at = path.find('/', at)) != std::string::npos; ++at) mkdir(path.substr(0, at).c_str(), 0777);
+}
+
+bool zg::write_whole(const std::string& path, const std::string& data) {
+    make_folders(path);
+    return write_file(path + ".part", data) && std::rename((path + ".part").c_str(), path.c_str()) == 0;
+}
+
+std::string zg::text_of(const Derivation& w) {
+    const int rows = w.get_viewport_rows(), cols = w.get_viewport_cols();
+    std::wstring text, line;
+    size_t end = 0;
+    for (int r = 1; r < rows; ++r) {
+        line.clear();
+        for (int c = 0; c < cols; ++c) line += w.beneath(r * cols + c);
+        line.resize(line.find_last_not_of(L' ') + 1);
+        text += line + L'\n';
+        if (!line.empty()) end = text.size();
+    }
+    return to_utf8(text.substr(0, end));
+}
+
+void zg::put_text(const std::string& text, Derivation& w) {
+    const int rows = w.get_viewport_rows(), cols = w.get_viewport_cols();
+    const std::wstring all = from_utf8(text);
+    std::wstring line;
+    size_t pos = 0;
+    for (int r = 1; r < rows && next_line(all, pos, line); ++r)
+        for (int c = 0; c < cols && c < static_cast<int>(line.size()); ++c) {
+            const Derivation::G g = {line[c] < L' ' ? L' ' : w.quoted(line[c]), 7, 0, 0, 0};
+            w.paint(r * cols + c, g, g);
+        }
+}
+
+bool zg::fits(const std::string& text, int rows, int cols) {
+    const std::wstring all = from_utf8(text);
+    std::wstring line;
+    size_t pos = 0;
+    int n = 1;
+    while (next_line(all, pos, line)) if (++n > rows || static_cast<int>(line.size()) >= cols) return false;
+    return true;
+}
+
+std::string zg::path_from(const std::string& from, const std::string& to) {
+    if (!to.empty() && to[0] == '/') return to;
+    size_t same = 0;
+    for (size_t i = 0; i < from.size() && i < to.size() && from[i] == to[i]; ++i) if (from[i] == '/') same = i + 1;
+    std::string path;
+    for (size_t i = same; (i = from.find('/', i)) != std::string::npos; ++i) path += "../";
+    return path + to.substr(same);
+}
+
 void Picture::take(const Derivation& w) {
     rows = w.get_viewport_rows();
     cols = w.get_viewport_cols();
@@ -62,7 +116,7 @@ bool Picture::write(const std::string& path) const {
     std::wstring f = L"# zahradnice " + widen(std::to_string(rows) + "x" + std::to_string(cols)
             + " score=" + std::to_string(score) + " steps=" + std::to_string(steps)
             + " moves=" + std::to_string(moves) + (paused ? " paused" : "")
-            + " program=" + program) + L"\n";
+            + (caller.empty() ? "" : " caller=" + caller) + " program=" + program) + L"\n";
     for (int r = 1; r < rows; ++r) {
         std::wstring line, ink;
         size_t end = 0;             // what follows is blank
@@ -87,6 +141,7 @@ bool Picture::write(const std::string& path) const {
         line.resize(end);
         f += line + (end ? L"\033[0m\n" : L"\n");
     }
+    make_folders(path);
     if (!write_file(part, to_utf8(f))) return false;
     std::rename(path.c_str(), (path + "~").c_str());        // there may be none
     return std::rename(part.c_str(), path.c_str()) == 0;
@@ -108,6 +163,8 @@ bool Picture::read(const std::string& path) {
     if (at == std::wstring::npos) return false;
     paused = line.rfind(L" paused", at) != std::wstring::npos;
     program = narrow(line.substr(at + 9));
+    const size_t by = line.rfind(L" caller=", at);
+    caller = by == std::wstring::npos ? "" : narrow(line.substr(by + 8, at - by - 8));
 
     cells.assign(static_cast<size_t>(rows) * cols, {BLANK, BLANK});
     std::vector<char> hit;

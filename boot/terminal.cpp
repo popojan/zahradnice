@@ -2,6 +2,7 @@
 // What is on it, src/cells.cpp knows; here only changed cells are painted.
 #include "firmware.h"
 #include "../src/terminal.h"
+#include "../src/wide_io.h"
 #include <algorithm>
 
 #include "font.inc"         // GLYPHS, sorted: code, 16 or 32 bytes of rows, wide or not
@@ -56,15 +57,41 @@ void Terminal::measure() {
     stale = true;
 }
 
-static const Glyph *glyph_of(wchar_t ch) {
+// Built in is what programs use; all the rest of Unicode's first plane is in a
+// file, read when it is first asked for.
+static const Glyph *rare_glyph(wchar_t ch, const u8 *&bits) {
+    static std::string all;
+    static bool read;
+    static Glyph found;
+    if (!read) { read = true; read_file("font.bin", all); }
+    if (all.size() < 4) return nullptr;
+    const u32 *words = reinterpret_cast<const u32 *>(all.data()), n = words[0];
+    if (all.size() < 4 + 8ull * n) return nullptr;
+    u32 lo = 0, hi = n;
+    while (lo < hi) { const u32 mid = (lo + hi) / 2; if (words[1 + 2 * mid] < static_cast<u32>(ch)) lo = mid + 1; else hi = mid; }
+    if (lo == n || words[1 + 2 * lo] != static_cast<u32>(ch)) return nullptr;
+    const u32 at = words[2 + 2 * lo];
+    found.code = static_cast<u32>(ch);
+    found.at = at & 0x7fffffff;
+    found.wide = at >> 31;
+    bits = reinterpret_cast<const u8 *>(all.data()) + 4 + 8ull * n;
+    return &found;
+}
+
+static const Glyph *glyph_of(wchar_t ch, const u8 *&bits) {
+    bits = BITS;
     const Glyph *end = GLYPHS + sizeof(GLYPHS) / sizeof(*GLYPHS);
     const Glyph *g = std::lower_bound(GLYPHS, end, ch, [](const Glyph &a, wchar_t c) { return a.code < static_cast<u32>(c); });
-    return g != end && g->code == static_cast<u32>(ch) ? g : ch == 0xFFFD ? GLYPHS : glyph_of(0xFFFD);
+    if (g != end && g->code == static_cast<u32>(ch)) return g;
+    if (ch == 0xFFFD) return GLYPHS;
+    const Glyph *rare = rare_glyph(ch, bits);
+    return rare ? rare : glyph_of(0xFFFD, bits);
 }
 
 static bool is_blank(wchar_t ch) {
-    const Glyph *g = glyph_of(ch);
-    return !g->wide && std::all_of(BITS + g->at, BITS + g->at + 16, [](u8 b) { return !b; });
+    const u8 *bits;
+    const Glyph *g = glyph_of(ch, bits);
+    return !g->wide && std::all_of(bits + g->at, bits + g->at + 16, [](u8 b) { return !b; });
 }
 
 static u32 colour(int c, bool bold, bool dim) {
@@ -77,9 +104,10 @@ static u32 colour(int c, bool bold, bool dim) {
 // A glyph is drawn 16 pixels wide or 8; what does not fit its cells is squeezed,
 // and squeezed less on a screen that has the pixels.
 static void draw(u32 *to, u32 stride, wchar_t ch, u32 cells, u32 fore, u32 back) {
-    const Glyph *g = glyph_of(ch);
+    const u8 *all;
+    const Glyph *g = glyph_of(ch, all);
     const u32 wide = g->wide ? 16 : 8, width = cells * 8 * scale;
-    const u8 *rows = BITS + g->at;
+    const u8 *rows = all + g->at;
     for (u32 y = 0; y < 16; ++y) {
         const u32 bits = g->wide ? static_cast<u32>(rows[2 * y] << 8 | rows[2 * y + 1]) : rows[y];
         u32 *line = to + static_cast<size_t>(y) * scale * stride;
@@ -238,7 +266,7 @@ int Terminal::key(int ms) {
         u64 which;
         firmware->boot->wait_for_event(wait ? 2 : 1, events, &which);
     }
-    if (k.ch) return k.ch == '\r' ? '\n' : k.ch == 8 ? BACKSPACE : k.ch;
+    if (k.ch) return k.ch == '\r' ? ENTER : k.ch == 8 ? BACKSPACE : typed(k.ch);
     switch (k.scan) {
         case SCAN_UP: return UP;
         case SCAN_DOWN: return DOWN;

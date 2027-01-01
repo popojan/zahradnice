@@ -15,6 +15,7 @@ namespace zg {
         uint64_t steps = 0;
         bool paused = false;
         std::string program;
+        std::string caller;             // the program left for this one, if it wants to know
         struct Cell { Derivation::G top, under; };
         std::vector<Cell> cells;        // rows x cols, row 0 unused
 
@@ -25,6 +26,18 @@ namespace zg {
         void take(const Derivation& w);
         void put(Derivation& w) const;
     };
+
+    // The screen as plain characters, what lies under transient ones included; and
+    // the other way, to an empty screen. `fits` leaves the last column free.
+    std::string text_of(const Derivation& w);
+    void put_text(const std::string& text, Derivation& w);
+    bool fits(const std::string& text, int rows, int cols);
+
+    // Whole or not at all, with the folders it needs.
+    bool write_whole(const std::string& path, const std::string& data);
+
+    // `to` as written in a file beside `from`.
+    std::string path_from(const std::string& from, const std::string& to);
 
     // The picture named by --from, or else by --save if that one exists.
     // False, with a message, if there is a file but not a picture in it.

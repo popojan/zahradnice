@@ -153,3 +153,13 @@ Not covered: speakers in a monitor (they hang on the graphics card), laptops wit
 **Sounds in words.** `#sound K sine 2240 14 + noise 6000 8`, here and on Linux: `src/synth.cpp`, no libm, so the samples are the same. `demos/12-sounds.cfg` has the six sounds of the programs next to their recordings, drawn after their spectra: the chime is nearly a pure tone of 2242 Hz, the clack one of 2350 with neighbours. The recording of the click begins with 63 ms of silence, a computed one at once. 4 kB of program against 720 kB of WAV.
 
 **No more files of sound.** Ears have decided, after some Tetris: a sound in words fits a language of characters, and need not be the same bit for bit. All programs have their sounds in themselves now, the recordings are gone (see the history of git), and `zahradnice-check lint` reports a sound that is misspelled. A WAV can still be named, for who wants one.
+
+**Programming inside, without an editor in C++.** Asked whether an editor is needed at all if programs can be changed while they run and the screen can become a program, the answer was no. The engine got two actions, `save` and `load`; one meaning, `?` for the key that was pressed; one name, `{caller}`; and F4. The editor is `programs/edit.cfg`, 44 lines, and one rule in it does the typing. F12 had been the same thing all along: a picture of the world, and its characters.
+
+- *Changes* are kept apart, as in Smalltalk: `changes/programs/...` is read in place of the original, and deleting `changes/` is the factory reset. Own programs go to `user/`.
+- The same world goes on under the new rules: `save`, then `load` of the picture that F4 had put aside.
+- *The name and the thing.* When the editor edited itself, its source came alive: the symbols it describes are those it acts on, and the text ran errands. A text on the screen is made of terminals now, a second copy of the alphabet that no rule touches. After that the editor edits itself, and goes on improved.
+- It overwrites and never pushes: rules cannot copy a character they do not name, and a drawing is not to be pushed anyway.
+- One screen per program is less than it sounds: of 100 programs outside Sokoban 36 fit 49 lines. Flowers has 302.
+
+The whole first plane of Unifont is on the stick now, 2.2 MB, read when a glyph is asked for that is not built in.

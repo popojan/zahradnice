@@ -233,6 +233,8 @@ Tones joined by `+` sound together, those after `,` follow when all before have 
 | `return [<path>]` | Go to `<path>`, the program this one belongs under. Quits if this is the program the run began with. Without a path, goes to that program. |
 | `reset` | Go to the program the run began with. |
 | `quit [<why>]` | Quit the application. With `<why>`, as a failure: it goes to stderr and the exit status is 1. |
+| `save <path>` | Save the screen. To a `.cfg`, as plain characters, without what is transient: a program. To an `.ansi`, as a [picture](#saving): a world put aside. Always into `changes/` or `user/`, see [Changing programs](#changing-programs). |
+| `load <path>` | The other way: shows the characters of a `.cfg` and plants the starting symbols over them, or brings a world back from its `.ansi`, under its own program. |
 | `print <text>` | Write `<text>` to stdout, `\n` being a new line. Headless only; under curses it does nothing. |
 
 Any other action word is accepted by the parser and then silently ignored at runtime.
@@ -394,7 +396,7 @@ The labels `=`, `S`, `1`–`7` correspond directly to the character positions in
 | `=` | Header marker — always `=`, identifies the line as a rule header. | required |
 | `S` | Sound / program / engine-action character. One of: `=` for silent; a `#sound` char to play that sound; a `#program` char to switch programs; a `#control` char to fire that engine action. (Resolution order: `#program` → `#control` → otherwise registered as a sound.) | `=` (silent) |
 | `1` | LHS non-terminal — the character that this rule rewrites. Becomes a member of the non-terminal set V. | `s` |
-| `2` | Trigger key. `~` is normalised to space (the SPACE key). `?` matches any trigger (wildcard). | `?` (wildcard) |
+| `2` | Trigger key. `~` is normalised to space (the SPACE key). `?` matches any trigger (wildcard). With `?` in field 3 as well, it matches any key that is a character, and writes that character. | `?` (wildcard) |
 | `3` | RHS non-terminal replacement — the character written at the third `@` in the body (the LHS-anchor `@` is not written). The default is space, which is a **no-op write** (preserves whatever's at the LHS-anchor cell): if you want to *erase* the LHS-anchor cell to empty, use `~` here, not space. See "Body characters" for the space-vs-`~` distinction. | space (no-op) |
 | `4` | Foreground colour. A digit `0`–`7` or a `#color` alias. | `7` (white) |
 | `5` | Background colour. A digit `0`–`7`, `8` for transparent, or a `#color` alias. | `8` (transparent) |
@@ -600,11 +602,23 @@ What a sprite covers, the `$` of local memory, is struck over as on a typewriter
 
 A picture does not know whether its program has changed since. One from an older version is taken for what it says in the new one.
 
+## Changing programs
+
+**F4** puts the world aside and shows the source of its program to `programs/edit.cfg`, which is a program like any other, and can be changed by itself. There, a key overwrites; **F5** saves the source and goes on with the same world under the new rules; **F10** goes on without saving; **F8** shows the source as last saved. A source that cannot be read leads back to the editor.
+
+- What is changed is saved under `changes/`, at the same path, and read in place of the original, by `#include` as well. Deleting `changes/` brings the originals back. Programs of your own belong into `user/`.
+- Only the interactive front end reads `changes/`; headless runs and tests see the originals, and ignore `save` and `load`.
+- `{caller}` is the program that was left for this one, as a path from here. It needs a default: `#parameter caller edit.cfg`.
+- A program has to fit on the screen, one column free. A longer one can be made of several by `#include`.
+
+A text on the screen names symbols and is not them. So characters that `load` shows or a `?` rule writes are *terminals*: no rule of the running program reads or rewrites them, even if it has a symbol that looks the same. Inside they are a second copy of the alphabet, 0x100000 further on.
+
 ## Default keys
 
 The engine itself reserves only:
 
 - **ESC** — emergency exit (always).
+- **F4** — [change this program](#changing-programs).
 - **F12** — capture two screenshots of the current screen (plain text and ANSI-coloured) named `screenshot_<timestamp>.txt` / `.ansi` in the current working directory. The coloured one can be [gone on from](#saving).
 
 All other keys, including space, `q`, `x`, `B`, `M`, `T`, must be wired through `#control` (for engine actions) or appear as a rule trigger (for program-defined behaviour). Programs start **unpaused**; SPACE pauses only if a rule wires `#control <c> pause`.

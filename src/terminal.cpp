@@ -133,13 +133,13 @@ int Terminal::key(int ms) {
     const unsigned char b = in[0];
     in.erase(0, 1);
     if (b == 27) return escape();
-    if (b < 0x80) return b == 127 ? BACKSPACE : b;
+    if (b < 0x80) return b == 127 ? BACKSPACE : b == '\n' ? ENTER : b;
     std::string s(1, static_cast<char>(b));
     for (int n = b >= 0xF0 ? 3 : b >= 0xE0 ? 2 : 1; n && more(50) && (in[0] & 0xC0) == 0x80; --n) {
         s += in[0];
         in.erase(0, 1);
     }
-    return static_cast<int>(from_utf8(s)[0]);
+    return typed(from_utf8(s)[0]);
 }
 
 // After ESC: nothing, for the key itself, or the rest of a sequence. An unknown

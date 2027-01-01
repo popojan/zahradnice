@@ -28,6 +28,10 @@ pokus.*
 tatus
 __pycache__/
 
+# programs changed or written from inside (F4)
+/changes/
+/user/
+
 # local sound library
 sounds/bass/
 sounds/piano/
