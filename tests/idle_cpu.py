@@ -66,7 +66,7 @@ def check_idle_but_ticking(binary, program, label):
     """A settled program must stop burning CPU -- and still be woken by its
     own interval timings, which are what keep a menu animating. Watched
     through the bytes it paints, since a keystroke would wake it itself."""
-    child = Child(binary, [program, '--seed', '1'])
+    child = Child(binary, [os.path.join(REPO, program), '--seed', '1'])
     try:
         time.sleep(SETTLE_S)
         seen = []
@@ -125,7 +125,8 @@ def check_running(binary, program, label):
     """A program that always has a rule to apply must not be throttled."""
     tmp = tempfile.mkdtemp()
     trace = os.path.join(tmp, 'rate.trace')
-    child = Child(binary, [program, '--seed', '1', '--trace', trace])
+    # by its full name, or a changed one in changes/ would run
+    child = Child(binary, [os.path.join(REPO, program), '--seed', '1', '--trace', trace], cwd=tmp)
     try:
         time.sleep(SETTLE_S + SAMPLE_S)
     finally:
