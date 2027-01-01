@@ -148,4 +148,4 @@ QEMU records what its sound chip plays. Click, clack and chime in the recording 
 
 Not covered: speakers in a monitor (they hang on the graphics card), laptops with amplifiers of their own, and the newest chips, which want commands by rings (CORB).
 
-**Next.** Ears at the Gigabyte.
+**Heard.** On the Gigabyte the ALC889 plays through the green jack at the first attempt: click, clack, chime, and the sounds of the programs. Screen, keys, mouse, files and sound: what the programs use on Linux, they have here.
