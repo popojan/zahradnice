@@ -145,7 +145,7 @@ def main():
     for name, (_, _, entries) in gen_menu.MENUS.items():
         menu = os.path.normpath('programs/' + name)
         for i, (label, path) in enumerate(entries):
-            if 'story' in path:
+            if 'story' in path or path.endswith('.ansi'):
                 continue
             # `q` is a way to go in Hex, and Climb opens with a rain to cut short
             leave = {'Hex': 'Q', 'Climb': 'q' + 'T' * 600 + 'q'}.get(label, 'q')

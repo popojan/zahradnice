@@ -633,7 +633,7 @@ The engine itself reserves only:
 
 - **ESC** — emergency exit (always).
 - **F4** — [change this program](#changing-programs).
-- **F12** — capture two screenshots of the current screen (plain text and ANSI-coloured) named `screenshot_<timestamp>.txt` / `.ansi` in the current working directory. The coloured one can be [gone on from](#saving).
+- **F12** — capture two screenshots of the current screen (plain text and ANSI-coloured) named `screenshot_<timestamp>.txt` / `.ansi` in the current working directory. The coloured one can be [gone on from](#saving). A copy of it is `user/world.ansi`, the last one only: *Continue* in the menu brings it back.
 
 All other keys, including space, `q`, `x`, `B`, `M`, `T`, must be wired through `#control` (for engine actions) or appear as a rule trigger (for program-defined behaviour). Programs start **unpaused**; SPACE pauses only if a rule wires `#control <c> pause`.
 

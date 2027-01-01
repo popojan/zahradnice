@@ -17,6 +17,7 @@ usage: tests/menu_memory.py [path-to-zahradnice]
 """
 
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -68,8 +69,9 @@ def check(binary, label, script):
     finally:
         child.stop()
         for stale in os.listdir(cwd):
-            os.remove(os.path.join(cwd, stale))
-        os.rmdir(cwd)
+            if os.path.isfile(os.path.join(cwd, stale)):        # user/ stays
+                os.remove(os.path.join(cwd, stale))
+        shutil.rmtree(cwd)
 
 
 def main():

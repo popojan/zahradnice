@@ -239,6 +239,22 @@ def beginning(binary):
     d.done()
 
 
+def bookmark(binary):
+    menu = '#! {help}\n#help menu\n#program a a.cfg\n#control c load ../user/world.ansi\n^\n^Mcc\n=aMaM\n=cMcM\n@@@\n'
+    d = Desk(binary, args=['programs/m.cfg', '--seed', '1'], m=menu, a=GROW + '#control Q return m.cfg\n=Q>q>\n@@@\n')
+    d.type(b'c')
+    check('no-bookmark-is-said', 'no such world' in d.screen()[0])
+    shutil.rmtree(d.dir + '/user')
+    d.type(b'a')
+    time.sleep(.6)
+    grown = max(r.count('-') for r in d.screen()[1:])
+    d.type(b'q', b'c')
+    time.sleep(.3)
+    now = max(r.count('-') for r in d.screen()[1:])
+    check('F12-is-a-bookmark', now > grown > 5, grown, now)
+    d.done()
+
+
 def itself(binary):
     d = Desk(binary, a=GROW)
     d.type(F4, F4)
@@ -259,7 +275,7 @@ def itself(binary):
 
 if __name__ == '__main__':
     binary = sys.argv[1] if len(sys.argv) > 1 else './zahradnice'
-    for part in (changing, keys, mistakes, large, beginning, itself):
+    for part in (changing, keys, mistakes, large, beginning, bookmark, itself):
         part(binary)
     print('edit:', 'all passed' if not failed else f'{failed} failed')
     sys.exit(failed > 0)

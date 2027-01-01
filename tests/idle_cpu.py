@@ -30,6 +30,7 @@ usage: tests/idle_cpu.py [path-to-zahradnice]
 """
 
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -115,8 +116,9 @@ def check_settles(binary, program, expected_path, label):
     finally:
         child.stop()
         for stale in os.listdir(cwd):
-            os.remove(os.path.join(cwd, stale))
-        os.rmdir(cwd)
+            if os.path.isfile(os.path.join(cwd, stale)):        # user/ stays
+                os.remove(os.path.join(cwd, stale))
+        shutil.rmtree(cwd)
 
 
 def check_running(binary, program, label):
@@ -135,8 +137,9 @@ def check_running(binary, program, label):
     except IOError:
         pass
     for stale in os.listdir(tmp):
-        os.remove(os.path.join(tmp, stale))
-    os.rmdir(tmp)
+        if os.path.isfile(os.path.join(tmp, stale)):        # user/ stays
+            os.remove(os.path.join(tmp, stale))
+    shutil.rmtree(tmp)
     if applies >= MIN_APPLIES:
         print('PASS %s: %d rules applied, not throttled' % (label, applies))
         return True

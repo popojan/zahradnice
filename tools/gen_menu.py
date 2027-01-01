@@ -14,7 +14,7 @@ MENUS = {                               # file: title, what `q` does, (label, pa
     'index.cfg': ('MENU', None, [
         ('Games', 'games'), ('Places', 'places'), ('Living', 'living'),
         ('Mathematics', 'math'), ('Demos', '../demos'), ('Sherlock Holmes', '../demos/story/dancing.cfg'),
-        ('My programs', 'mine.cfg')]),
+        ('My programs', 'mine.cfg'), ('Continue', '../user/world.ansi')]),
     'games/index.cfg': ('GAMES', '../index.cfg', [
         ('Snake', 'snake'), ('Tetris', 'tetris'), ('Sokoban', 'sokoban'), ('Mines', 'mines.cfg'),
         ('High Noon', 'highnoon.cfg'), ('Maze for Two', 'maze.cfg'), ('Plosinovka', 'plosinovka.cfg')]),
@@ -97,7 +97,8 @@ def menu(name):
     out = [HEAD % (title.capitalize(), 'back' if up else 'quit')]
     out += [] if up else ['#timing B 500']
     keys = {label: [k] for k, (label, _) in zip(KEYS, entries)}
-    out += ['#program %s %s' % (k, path) for k, (_, path) in zip(KEYS, entries)]
+    # A world is not run but brought back; F12 leaves the last one there.
+    out += [('#control %s load %s' if path.endswith('.ansi') else '#program %s %s') % (k, path) for k, (_, path) in zip(KEYS, entries)]
     for i, (_, label, path) in enumerate(a for a in ALSO if a[0] == name):
         key = 'abcd'[i]
         keys[label].append(key)
@@ -128,7 +129,8 @@ def menu(name):
         out.append(row)
     out += ['  | |~', '  | |~' + ('Back' if up else 'Exit'), MOVE]
     # two blanks: a label may be how another one begins
-    out += ['=%sxe~\n@| %s~~@@' % (k, label.replace(' ', '~')) for k, (label, _) in zip(KEYS, entries)]
+    # the cursor stays where there may be nothing to go to
+    out += ['=%sxe%s\n@| %s~~@@' % (k, 'x' if path.endswith('.ansi') else '~', label.replace(' ', '~')) for k, (label, path) in zip(KEYS, entries)]
     out += ['=Qxe~\n@| %s@@' % ('Back' if up else 'Exit'), '', '=Qxq\n@@@']
     out += [] if up else [DOTS]
     return '\n'.join(out) + '\n'

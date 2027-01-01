@@ -177,6 +177,8 @@ Characters no keyboard has: Ctrl-U and the code, `2588` for a full block. It is 
 
 `F6` beside `F5`: a name changed in *My programs* was not to be seen, for `F5` goes on with the world as it is, and what is drawn or planted at the start is not drawn again. `F6` begins anew. Four lines in the editor, none in the engine: `#program B {caller}`.
 
+*Bookmark.* F12 leaves the world as `user/world.ansi`, too, and *Continue* in the menu is a `load` of it; so a story is put aside and gone on with after the PC was off. And the story can be left at last: by F10, for `q` is a letter there. What the rule hangs on, a blank in a corner, was first in one that a full page wipes; the test that walks to all 753 places of the stories found out.
+
 The arrow of the mouse is where the mouse is, to the pixel; it used to stand in the corner of a cell, which misled in Mines.
 
 **Next, an adventure:** the same on a microcontroller, a board that wakes up in the garden.

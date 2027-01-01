@@ -59,7 +59,7 @@ TRAPS = {
 }
 # up, down, home, twice if something goes on by itself; and the longest wipe
 WAIT = ('T' * 110 + 'MT' * 24) * 2 + 'T' * 110
-BLANKS = gen.COUNT + gen.TOKEN + gen.DIMMER + gen.SIGN + gen.SEED
+BLANKS = gen.COUNT + gen.TOKEN + gen.DIMMER + gen.SIGN + gen.SEED + gen.DOOR
 
 
 def screen(cfg, keys, before, after=None):
@@ -121,6 +121,8 @@ def visit(args):
                   for i, k in enumerate(p.links) if live and (name, i) not in used and k.word]
     where = '%s after %s' % (path[-1][0] if path else 'start', ' '.join(n for n, _ in path[:-1]))
     got = screen(cfg, keys, before, after)
+    if after and gen.DOOR not in open(after, encoding='utf8').read():
+        return 'no way out at ' + where
     if {p: x[0] for p, x in got.items()} != {p: x[0] for p, x in want.items()}:
         return 'text differs at ' + where
     inks = {(want[p][1], x[1]) for p, x in got.items()}

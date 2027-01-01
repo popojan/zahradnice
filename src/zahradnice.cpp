@@ -1219,6 +1219,9 @@ int main(int argc, char *argv[]) {
                                                    off_row, off_col, eff_row, eff_col);
                 bool ansi_success = save_picture(ansi_filename, w, config, score, moves, paused);
 
+                // And under a name that a menu can know: `load ../user/world.ansi`.
+                save_picture("user/world.ansi", w, config, score, moves, paused, callers.count(config) ? callers[config] : "");
+
                 if (txt_success || ansi_success) {
                     // Set feedback message to be displayed in next loop iteration
                     tell("Screenshot saved");
