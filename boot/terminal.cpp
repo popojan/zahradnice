@@ -7,12 +7,14 @@
 #include "font.inc"         // GLYPHS, sorted: code, 16 or 32 bytes of rows, wide or not
 
 static efi_graphics *graphics;
+efi_graphics *own_screen;
 static u32 scale = 1, left, top;
 static std::vector<u32> strip;
 static efi_event alarm;
 
 // Every mode is said to suit the monitor, so take a larger one if this is small.
 static void choose_mode() {
+    if (own_screen) { graphics = own_screen; return; }
     static const efi_guid name = GRAPHICS_GUID;
     if (EFI_ERROR(firmware->boot->locate_protocol(&name, nullptr, reinterpret_cast<void **>(&graphics)))) {
         graphics = nullptr;
@@ -45,7 +47,7 @@ void Terminal::close() {
 void Terminal::measure() {
     if (!graphics) { resize(24, 80); return; }
     const u32 width = graphics->mode->info->width, height = graphics->mode->info->height;
-    while (width / (8 * (scale + 1)) >= 100 && height / (16 * (scale + 1)) >= 30) ++scale;
+    while (width / (8 * (scale + 1)) >= 110 && height / (16 * (scale + 1)) >= 30) ++scale;
     resize(static_cast<int>(height / (16 * scale)), static_cast<int>(width / (8 * scale)));
     left = (width - cols_ * 8 * scale) / 2;
     top = (height - rows_ * 16 * scale) / 2;
@@ -85,6 +87,20 @@ static void draw(u32 *to, u32 stride, wchar_t ch, u32 cells, u32 fore, u32 back)
     }
 }
 
+// The mouse is an arrow in the cell it is in: to programs a mouse is a cell.
+static bool pointing;
+static int pointer_r, pointer_c;
+static void draw_arrow(u32 *to, u32 stride) {
+    static const u8 white[] = {0, 64, 96, 112, 120, 124, 126, 124, 120, 88, 12, 12, 0, 0, 0, 0};
+    static const u8 black[] = {192, 160, 144, 136, 132, 130, 129, 130, 132, 164, 210, 18, 14, 0, 0, 0};
+    for (u32 y = 0; y < 16 * scale; ++y)
+        for (u32 x = 0; x < 8 * scale; ++x) {
+            const u8 bit = static_cast<u8>(128 >> (x / scale));
+            if (white[y / scale] & bit) to[y * stride + x] = 0xffffff;
+            else if (black[y / scale] & bit) to[y * stride + x] = 0;
+        }
+}
+
 void Terminal::show() {
     if (!graphics) return;
     if (stale) {
@@ -110,27 +126,105 @@ void Terminal::show() {
             const Cell &cell = row[c];
             if (!cell.ch) continue;                 // came with its left half
             const Pair p = cell.slot > 0 && static_cast<size_t>(cell.slot) < pairs.size() ? pairs[cell.slot] : Pair{7, 0};
-            draw(strip.data() + static_cast<size_t>(c - first) * w, stride, cell.ch,
+            u32 *const at = strip.data() + static_cast<size_t>(c - first) * w;
+            draw(at, stride, cell.ch,
                  c + 1 < cols_ && !row[c + 1].ch ? 2 : 1,
                  colour(p.fore, cell.attrs & zg::ATTR_BOLD, cell.attrs & zg::ATTR_DIM), colour(p.back, false, false));
         }
+        if (pointing && r == pointer_r && pointer_c >= first && pointer_c <= last)
+            draw_arrow(strip.data() + static_cast<size_t>(pointer_c - first) * w, stride);
         graphics->blt(graphics, strip.data(), BLT_TO_SCREEN, 0, 0, left + first * w, top + static_cast<u32>(r) * 16 * scale,
                       static_cast<u64>(last - first + 1) * w, 16 * scale, static_cast<u64>(stride) * 4);
     }
 }
 
-void Terminal::listen_mouse(bool, bool) {}          // not yet
+// --- mouse ---
+
+static std::vector<efi_pointer *> pointers;
+static long mouse_x, mouse_y;                       // in pixels; a count of the mouse is one
+static u64 mouse_read;
+static int held;                                    // button, or 0
+
+// The console has one that stands for all; to be used only if it is alone.
+static void find_pointers() {
+    static const efi_guid name = POINTER_GUID;
+    efi_handle *handles;
+    u64 n = 0;
+    if (EFI_ERROR(firmware->boot->locate_handles(2, &name, nullptr, &n, &handles))) return;
+    for (u64 i = 0; i < n; ++i) {
+        efi_pointer *p;
+        if (n > 1 && handles[i] == firmware->in_handle) continue;
+        if (!EFI_ERROR(firmware->boot->handle_protocol(handles[i], &name, reinterpret_cast<void **>(&p)))) pointers.push_back(p);
+    }
+}
+
+void Terminal::listen_mouse(bool buttons, bool drag) {
+    if (buttons && !buttons_) {
+        if (pointers.empty()) {
+            find_pointers();
+            mouse_x = cols_ * 8 * scale / 2;
+            mouse_y = rows_ * 16 * scale / 2;
+        }
+        efi_motion old;                             // from before anybody cared
+        for (efi_pointer *p : pointers) p->state(p, &old);
+        held = 0;
+    }
+    buttons_ = buttons;
+    drag_ = drag;
+    pointing = buttons && !pointers.empty();
+    pointer_r = static_cast<int>(mouse_y / (16 * scale));
+    pointer_c = static_cast<int>(mouse_x / (8 * scale));
+    stale = true;
+}
+
+static void tell_mouse(Terminal &t, bool drag, std::vector<size_t> &touched) {
+    for (efi_pointer *p : pointers) {
+        efi_motion m = {};
+        if (EFI_ERROR(p->state(p, &m))) continue;
+        mouse_x = std::clamp<long>(mouse_x + m.x, 0, t.cols() * 8 * scale - 1);
+        mouse_y = std::clamp<long>(mouse_y + m.y, 0, t.rows() * 16 * scale - 1);
+        const int r = static_cast<int>(mouse_y / (16 * scale)), c = static_cast<int>(mouse_x / (8 * scale));
+        const bool moved = r != pointer_r || c != pointer_c;
+        if (moved) {
+            touched.push_back(static_cast<size_t>(pointer_r) * t.cols() + pointer_c);
+            pointer_r = r;
+            pointer_c = c;
+            touched.push_back(static_cast<size_t>(r) * t.cols() + c);
+        }
+        // As xterm has it: motion is told while a button is down.
+        if (moved && held && drag) t.mouse.push_back({Terminal::MouseEvent::MOVE, held, r, c});
+        const int now = m.left ? 1 : m.right ? 3 : 0;
+        if (now != held) {
+            if (held) t.mouse.push_back({Terminal::MouseEvent::RELEASE, held, r, c});
+            if (now) t.mouse.push_back({Terminal::MouseEvent::PRESS, now, r, c});
+            held = now;
+        }
+        if (m.z) t.mouse.push_back({Terminal::MouseEvent::PRESS, m.z > 0 ? 4 : 5, r, c});
+    }
+}
 
 int Terminal::key(int ms) {
     efi_text_in *in = firmware->in;
     efi_key k;
-    if (EFI_ERROR(in->read_key(in, &k))) {
-        if (!ms) return NONE;
+    const u64 deadline = ms > 0 ? microseconds() + static_cast<u64>(ms) * 1000 : 0;
+    while (EFI_ERROR(in->read_key(in, &k))) {
+        const u64 now = pointing || ms > 0 ? microseconds() : 0;
+        if (pointing && now - mouse_read >= 5000) {
+            mouse_read = now;
+            std::vector<size_t> touched;
+            tell_mouse(*this, drag_, touched);
+            for (const size_t at : touched) have[at] = UNKNOWN;
+            if (!touched.empty()) show();
+            if (!mouse.empty()) return MOUSE;
+        }
+        if (!ms || (ms > 0 && now >= deadline)) return NONE;
+        // The mouse is asked, for not every firmware says when it moved.
+        u64 wait = ms > 0 ? deadline - now : 0;
+        if (pointing && (!wait || wait > 10000)) wait = 10000;
         efi_event events[] = {in->wait_for_key, alarm};
-        if (ms > 0) firmware->boot->set_timer(alarm, 2, static_cast<u64>(ms) * 10000);
-        u64 which = 0;
-        firmware->boot->wait_for_event(ms > 0 ? 2 : 1, events, &which);
-        if (which || EFI_ERROR(in->read_key(in, &k))) return NONE;
+        if (wait) firmware->boot->set_timer(alarm, 2, wait * 10);
+        u64 which;
+        firmware->boot->wait_for_event(wait ? 2 : 1, events, &which);
     }
     if (k.ch) return k.ch == '\r' ? '\n' : k.ch == 8 ? BACKSPACE : k.ch;
     switch (k.scan) {

@@ -2,6 +2,7 @@
 # make -C boot run    boots it in QEMU (run-text: in this terminal, leave with Ctrl-a x)
 # make -C boot test   the engine without a system against the one on Linux
 # make -C boot probe  the same as plain, and it begins with a report to probe-*.txt
+# make -C boot native the same, with the graphics card driven by its own driver
 # make -C boot hello  what the firmware has to offer, in the place of zahradnice
 QEMU ?= qemu-system-x86_64
 OVMF ?= /usr/share/edk2/ovmf
@@ -23,14 +24,15 @@ LINK = ld.lld -m i386pep --subsystem=efi_application -e efi_main --gc-sections -
 BOOT = build/esp/EFI/BOOT/BOOTX64.EFI
 ENGINE = grammar picture display_headless status headless_runner
 RUNTIME = build/start.o build/libc.o build/libcxx.o
+SCREEN = build/probe.o build/native.o build/terminal.o
 
 all: build/zahradnice.efi files
 	@mkdir -p $(dir $(BOOT))
 	cp $< $(BOOT)
 
-build/zahradnice.efi: $(RUNTIME) build/probe.o build/terminal.o $(ENGINE:%=build/src/%.o) build/src/cells.o build/src/sample.o build/src/zahradnice.o
+build/zahradnice.efi: $(RUNTIME) $(SCREEN) $(ENGINE:%=build/src/%.o) build/src/cells.o build/src/sample.o build/src/zahradnice.o
 	$(LINK) -o $@ $^
-build/headless.efi: $(RUNTIME) build/probe.o $(ENGINE:%=build/src/%.o) build/src/headless_main.o
+build/headless.efi: $(RUNTIME) $(SCREEN) $(ENGINE:%=build/src/%.o) build/src/cells.o build/src/headless_main.o
 	$(LINK) -o $@ $^
 build/hello.efi: build/hello.o
 	$(LINK) -o $@ $^
@@ -48,6 +50,7 @@ build/hello.o: hello.c efi.h Makefile
 build/libc.o: build/widths.inc
 build/libcxx.o: build/primes.inc
 build/terminal.o: build/font.inc ../src/terminal.h
+build/native.o: ../src/terminal.h
 
 build/tables: tables.cpp
 	@mkdir -p $(@D)
@@ -70,6 +73,10 @@ files:
 # The report goes to the stick, then the menu starts.
 probe: all
 	printf 'probe\nprograms/index.cfg\n' > build/esp/boot.args
+
+# The picture by the card's own driver, if it has one.
+native: all
+	printf 'native\nprograms/index.cfg\n' > build/esp/boot.args
 
 hello: build/hello.efi files
 	@mkdir -p $(dir $(BOOT))
@@ -97,5 +104,5 @@ test: build/headless.efi
 clean:
 	rm -rf build
 
-.PHONY: all files hello probe run run-text test clean
+.PHONY: all files hello probe native run run-text test clean
 .DELETE_ON_ERROR:

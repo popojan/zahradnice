@@ -89,4 +89,23 @@ CSM is not to be switched off to find out: Windows on that PC starts by it, and 
 
 **`make -C boot probe`** asks instead: modes, the monitor's own data, whether the ROM of the card holds a driver for UEFI, the codecs of the sound chip, and ten seconds of mouse. The report goes to the stick. In QEMU the sound chip answered (`1af40022`), the first word with one. There is no mouse in QEMU's firmware.
 
-**Next.** The report of the Gigabyte.
+**The report of the Gigabyte.**
+
+| | |
+|---|---|
+| Graphics | GeForce RTX 4070, `10de:2786`; its ROM holds a driver for the BIOS **and one for UEFI**. The one of the CPU, `8086:0112`, has none |
+| Monitor | 60 x 34 cm, prefers 2560x1440, and the firmware knows |
+| Mouse | one, from the firmware: 876 reports in ten seconds, both buttons |
+| Sound | Realtek ALC889 `10ec:0889` at 00:1b.0, as expected; further ones for the monitors |
+
+So the firmware knows the card and the monitor, and yet takes the old way, for CSM is on.
+
+**Waking the driver.** What the firmware does with a ROM can be done by a program as well: unpack the image, `LoadImage`, `StartImage`, `DisconnectController`, `ConnectController` with the new driver first. In QEMU, with the ROM of a network card on the graphics card for want of a better one, the whole sequence works, up to 3840x2160; it is the driver of QEMU's firmware that takes the card back then. Whether that of NVIDIA does, only the PC can tell.
+
+In case it does not: every step is written to `native.txt` before it is taken, and a picture nobody answers for 20 seconds ends in a restart. So does leaving, since the firmware has lost its screen. No setting is changed.
+
+**Mouse.** An arrow in the cell it points to, drawn only where a program listens. Tested with a scripted one: a field of Mines, a line of 44 cells in `09-mouse`. A count is a pixel; from way and time the mouse seems to make some 40 a millimetre, but that is a guess.
+
+QEMU's disk made of a folder (`fat:rw:`) loses files that are written again and again. On a real image all is well.
+
+**Next.** `make -C boot native` on the Gigabyte, and its mouse. Then sound.

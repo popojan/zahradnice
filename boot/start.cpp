@@ -6,11 +6,13 @@
 #include "../src/wide_io.h"
 
 efi_system *firmware;
+efi_handle image_handle;
 efi_file *root;
 
 int main(int, char **);
 void release_memory();
 int probe();
+bool native();
 
 // The firmware promises 128 kB of stack; the engine was written for 8 MB.
 static constexpr u64 STACK = 1 << 20;
@@ -29,7 +31,8 @@ on_stack:
 )");
 
 // `boot.args` on the stick holds what would stand on the command line, a run
-// per line; `poweroff` alone switches off, `probe` looks around. This is how the tests drive us.
+// per line; `poweroff` alone switches off, `probe` looks around,
+// `native` tries to have the graphics card driven by its own driver. This is how the tests drive us.
 static std::vector<std::vector<std::string>> runs() {
     std::string text;
     if (!read_file("boot.args", text)) text = "programs/index.cfg";
@@ -47,6 +50,7 @@ static std::vector<std::vector<std::string>> runs() {
 
 extern "C" efi_status efi_main(efi_handle image, efi_system *system) {
     firmware = system;
+    image_handle = image;
     system->boot->set_watchdog(0, 0, 0, nullptr);
     microseconds();
 
@@ -62,6 +66,7 @@ extern "C" efi_status efi_main(efi_handle image, efi_system *system) {
     int result = 0;
     for (auto &words : runs()) {
         if (words[0] == "probe") { probe(); continue; }
+        if (words[0] == "native") { native(); continue; }
         if (words[0] == "poweroff") system->runtime->reset(RESET_SHUTDOWN, 0, 0, nullptr);
         std::vector<char *> argv = {const_cast<char *>("zahradnice")};
         for (auto &w : words) argv.push_back(w.data());
@@ -75,6 +80,8 @@ extern "C" efi_status efi_main(efi_handle image, efi_system *system) {
         }
     }
     system->boot->free_pages(stack, STACK / 4096);
+    // The firmware lost its screen to us; what it starts next may count on it.
+    if (own_screen) system->runtime->reset(RESET_COLD, 0, 0, nullptr);
     if (root) root->close(root);
     release_memory();
     return result;

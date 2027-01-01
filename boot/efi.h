@@ -169,6 +169,18 @@ struct efi_pci {
     u8 *rom;
 };
 
+#define PATH_GUID \
+    { 0x09576e91, 0x6d3f, 0x11d2, { 0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b } }
+
+// Drivers in ROM are packed.
+#define UNPACK_GUID \
+    { 0xd8117cfe, 0x94a6, 0x11d4, { 0x9a, 0x3a, 0x00, 0x90, 0x27, 0x3f, 0xc1, 0x4d } }
+typedef struct efi_unpack efi_unpack;
+struct efi_unpack {
+    efi_status (*sizes)(efi_unpack *, const void *from, u32 size, u32 *to_size, u32 *work_size);
+    efi_status (*unpack)(efi_unpack *, const void *from, u32 size, void *to, u32 to_size, void *work, u32 work_size);
+};
+
 // --- the monitor ---
 
 #define EDID_GUID \
@@ -211,11 +223,15 @@ typedef struct {
     void *install_protocol, *reinstall_protocol, *uninstall_protocol;
     efi_status (*handle_protocol)(efi_handle, const efi_guid *, void **out);
     void *reserved, *register_notify, *locate_handle, *locate_device_path, *install_table;
-    void *load_image, *start_image, *exit, *unload_image, *exit_boot_services;
+    efi_status (*load_image)(u8 by_menu, efi_handle parent, void *path, void *from, u64 size, efi_handle *);
+    efi_status (*start_image)(efi_handle, u64 *, efi_char **);
+    void *exit, *unload_image, *exit_boot_services;
     void *next_count;
     efi_status (*stall)(u64 microseconds);
     efi_status (*set_watchdog)(u64 seconds, u64 code, u64 size, efi_char *why);
-    void *connect, *disconnect, *open_protocol, *close_protocol, *protocol_info, *protocols;
+    efi_status (*connect)(efi_handle device, efi_handle *drivers, void *, u8 all_below);
+    efi_status (*disconnect)(efi_handle device, efi_handle driver, efi_handle child);
+    void *open_protocol, *close_protocol, *protocol_info, *protocols;
     efi_status (*locate_handles)(int how, const efi_guid *, void *, u64 *n, efi_handle **);    // 2 by protocol
     efi_status (*locate_protocol)(const efi_guid *, void *, void **out);
 } efi_boot_services;
@@ -243,6 +259,8 @@ AT(efi_boot_services, wait_for_event, 96);
 AT(efi_boot_services, handle_protocol, 152);
 AT(efi_boot_services, stall, 248);
 AT(efi_boot_services, set_watchdog, 256);
+AT(efi_boot_services, load_image, 200);
+AT(efi_boot_services, connect, 264);
 AT(efi_boot_services, locate_handles, 312);
 AT(efi_boot_services, locate_protocol, 320);
 AT(efi_pci, location, 112);
