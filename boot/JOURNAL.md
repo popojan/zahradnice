@@ -125,4 +125,14 @@ An ordinary mouse is just right.
 
 `--stats` is no way to measure speed: it makes the engine scan.
 
-**Next.** The times on the Gigabyte. Then sound.
+**That was it.** On the Gigabyte with the RTX 4070, at 2560x1440:
+
+| | A screen | A cell of 16x32 | |
+|---|---|---|---|
+| by the firmware | 76.4 ms | 10.6 us | 190 MB/s |
+| directly | 76.1 ms | 11.1 us | 190 MB/s |
+| directly, combined | **2.8 ms** | **0.4 us** | 5.3 GB/s |
+
+27 times faster, and it is all in the gathering: to go around the firmware alone gains nothing. At 76 ms a screen the engine, which draws every 16 ms, had a sixth of the time left to itself. By eye the speed is that of 1024x768 again.
+
+**Next.** Sound.
