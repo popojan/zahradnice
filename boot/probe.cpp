@@ -6,6 +6,7 @@
 #include <ctime>
 #include <string>
 #include <vector>
+#include <SDL2/SDL_mixer.h>
 #include "../src/wide_io.h"
 
 static std::string report;
@@ -206,6 +207,22 @@ static void times() {
     }
 }
 
+static void sounds() {
+    const bool on = sound_on();
+    tell("SOUND: %s\n", sound_story);
+    if (!on) return;
+    tell(" Now a click, a clack and a chime.\n");
+    const u64 from = sound_played();
+    for (const char *name : {"sounds/click.wav", "sounds/clack.wav", "sounds/chime.wav"}) {
+        Mix_Chunk *c = Mix_LoadWAV(name);
+        if (!c || Mix_PlayChannel(-1, c, 0) < 0) tell(" %s does not play\n", name);
+        firmware->boot->stall(700000);
+    }
+    firmware->boot->stall(900000);
+    tell(" in 3.0 s the chip played %llu ms\n", (sound_played() - from) / 48);
+    sound_off();
+}
+
 int probe() {
     report.clear();
     firmware->out->clear(firmware->out);
@@ -214,6 +231,7 @@ int probe() {
     screens();
     cards();
     times();
+    sounds();
     mouse();
     char name[40];
     const time_t now = time(nullptr);

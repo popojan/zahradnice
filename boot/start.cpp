@@ -80,6 +80,7 @@ extern "C" efi_status efi_main(efi_handle image, efi_system *system) {
         }
     }
     system->boot->free_pages(stack, STACK / 4096);
+    sound_off();
     // The firmware lost its screen to us; what it starts next may count on it.
     if (own_screen) system->runtime->reset(RESET_COLD, 0, 0, nullptr);
     if (root) root->close(root);

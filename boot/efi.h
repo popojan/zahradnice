@@ -161,7 +161,12 @@ struct efi_pci {
     void *poll_memory, *poll_io;
     efi_pci_bar read, write, read_io, write_io;
     efi_pci_config read_config, write_config;
-    void *copy, *map, *unmap, *allocate, *free, *flush;
+    void *copy;
+    efi_status (*map)(efi_pci *, int how, void *, u64 *bytes, u64 *for_device, void **mapping);     // 2: both read and write
+    efi_status (*unmap)(efi_pci *, void *mapping);
+    efi_status (*allocate)(efi_pci *, int how, int type, u64 pages, void **, u64 attributes);
+    efi_status (*free)(efi_pci *, u64 pages, void *);
+    void *flush;
     efi_status (*location)(efi_pci *, u64 *segment, u64 *bus, u64 *device, u64 *function);
     efi_status (*attributes)(efi_pci *, int how, u64 which, u64 *);     // 2 enable; 0x200 memory, 0x400 DMA
     void *get_bar, *set_bar;
@@ -212,14 +217,17 @@ typedef struct {
 
 typedef struct {
     efi_header header;
-    void *raise_tpl, *restore_tpl;
+    u64 (*raise_tpl)(u64);          // 4 programs, 8 callbacks, 16 notices: who is lower, waits
+    void (*restore_tpl)(u64);
     efi_status (*allocate_pages)(int how, int type, u64 pages, u64 *address);   // 0 anywhere, 2 data
     efi_status (*free_pages)(u64 address, u64 pages);
     void *get_memory_map, *allocate_pool, *free_pool;
     efi_status (*create_event)(u32 type, u64 level, void *call, void *with, efi_event *);
-    efi_status (*set_timer)(efi_event, int how, u64 units);     // 2 once, after so many 100 ns
+    efi_status (*set_timer)(efi_event, int how, u64 units);     // 1 again and again, 2 once, after so many 100 ns
     efi_status (*wait_for_event)(u64 n, efi_event *, u64 *which);
-    void *signal_event, *close_event, *check_event;
+    void *signal_event;
+    efi_status (*close_event)(efi_event);
+    void *check_event;
     void *install_protocol, *reinstall_protocol, *uninstall_protocol;
     efi_status (*handle_protocol)(efi_handle, const efi_guid *, void **out);
     void *reserved, *register_notify, *locate_handle, *locate_device_path, *install_table;

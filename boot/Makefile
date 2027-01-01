@@ -23,7 +23,7 @@ LINK = ld.lld -m i386pep --subsystem=efi_application -e efi_main --gc-sections -
 BOOT = build/esp/EFI/BOOT/BOOTX64.EFI
 ENGINE = grammar picture display_headless status headless_runner
 RUNTIME = build/start.o build/libc.o build/libcxx.o
-SCREEN = build/framebuffer.o build/probe.o build/native.o build/terminal.o
+SCREEN = build/sound.o build/mixer.o build/framebuffer.o build/probe.o build/native.o build/terminal.o
 
 all: build/zahradnice.efi files
 	@mkdir -p $(dir $(BOOT))
@@ -39,6 +39,8 @@ build/hello.efi: build/hello.o
 build/src/%.o: ../src/%.cpp $(wildcard ../src/*.h) Makefile
 	@mkdir -p $(@D)
 	clang++ $(CXXFLAGS) -w -c $< -o $@
+# Parts of it are called from timers, in the middle of anything: no registers but the plain.
+build/sound.o: CXXFLAGS += -mgeneral-regs-only
 # No builtins: memcpy() must not be made of calls of memcpy().
 build/%.o: %.cpp firmware.h efi.h Makefile
 	@mkdir -p $(@D)
@@ -66,6 +68,7 @@ files:
 	@mkdir -p build/esp
 	cd .. && git ls-files -z -- 'programs/*.cfg' 'demos/*.cfg' 'experiments/*.cfg' | \
 		grep -zv archived | xargs -0 cp --parents -t boot/build/esp
+	cd .. && git ls-files -z -- 'sounds/*.wav' | xargs -0 cp --parents -t boot/build/esp
 	cp -r stick/. build/esp/
 	@rm -f build/esp/boot.args
 
@@ -88,8 +91,9 @@ MACHINE = -machine q35 -cpu max -accel kvm,kernel-irqchip=split -accel tcg -m 25
 	-drive if=pflash,format=raw,file=build/vars.fd \
 	-drive format=raw,file=fat:rw:build/esp
 
+# For sound in `run`: qemu-audio-pipewire, and SPEAKERS='-audiodev pipewire,id=a -device intel-hda -device hda-output,audiodev=a'
 run: all build/vars.fd
-	$(QEMU) $(MACHINE)
+	$(QEMU) $(MACHINE) $(SPEAKERS)
 run-text: all build/vars.fd
 	$(QEMU) $(MACHINE) -nographic
 

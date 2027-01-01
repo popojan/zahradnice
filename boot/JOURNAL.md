@@ -135,4 +135,17 @@ An ordinary mouse is just right.
 
 27 times faster, and it is all in the gathering: to go around the firmware alone gains nothing. At 76 ms a screen the engine, which draws every 16 ms, had a sixth of the time left to itself. By eye the speed is that of 1024x768 again.
 
-**Next.** Sound.
+**Sound.** The WAV files first, as on Linux, for that is parity; computing them can come later. The driver, some 300 lines, in the order it works:
+
+1. Wake the controller, ask each codec for its tree of widgets.
+2. From every jack for a line, a speaker or headphones go back through selectors and mixers to a converter, and switch on what is on the way, at 0 dB. `jack 4 < 02 < 03` reads: converter 02, pin 03, a green jack.
+3. Give the controller a ring of one second in memory. It fetches the samples by itself (DMA), again and again.
+4. Every 20 ms a timer of the firmware puts silence behind it and voices ahead, in the middle of whatever the engine does. So this file uses plain registers only, and allocates nothing.
+
+A new sound is added to what lies ahead already, and is heard after some 10 ms however late the timer.
+
+QEMU records what its sound chip plays. Click, clack and chime in the recording are the originals, likeness 1.0000; the menu clacks at each step, in High Noon sounds overlap.
+
+Not covered: speakers in a monitor (they hang on the graphics card), laptops with amplifiers of their own, and the newest chips, which want commands by rings (CORB).
+
+**Next.** Ears at the Gigabyte.
