@@ -28,10 +28,10 @@ namespace zg {
     };
 
     // The screen as plain characters, what lies under transient ones included; and
-    // the other way, to an empty screen. `fits` leaves the last column free.
+    // the other way, to an empty screen. `needs`: rows and columns, the status line included.
     std::string text_of(const Derivation& w);
     void put_text(const std::string& text, Derivation& w);
-    bool fits(const std::string& text, int rows, int cols);
+    std::pair<int, int> needs(const std::string& text);
 
     // Whole or not at all, with the folders it needs.
     bool write_whole(const std::string& path, const std::string& data);

@@ -104,8 +104,7 @@ public:
     bool hears(const Rule &rule, wchar_t trigger) const {
         if (rule.key == trigger) return true;
         if (rule.key != L'?') return false;
-        return !rule.typed() || (trigger >= L' ' && trigger != 0x7f
-                                 && !zg::is_named_key(trigger) && !timing_chars.count(trigger));
+        return !rule.typed() || is_letter(trigger);
     }
 
     typedef std::vector<Rule> Rules;
@@ -129,6 +128,16 @@ public:
     // Programs that need moving-particle / transparent-overlay behaviour declare
     // these via the #transient directive.
     std::unordered_set<wchar_t> transient_chars;
+
+    // `#follow <char>`: where the window is, if the world is larger.
+    wchar_t follow = 0;
+
+    // Triggers that rules name. Another character is to them like any other: one
+    // that only `?` listens to, and needs no bookkeeping of its own.
+    std::unordered_set<wchar_t> triggers;
+    bool is_letter(wchar_t key) const {
+        return key >= L' ' && key != 0x7f && !zg::is_named_key(key) && !timing_chars.count(key);
+    }
 
     // `#mouse <event> <char>`: the trigger a mouse event fires where it
     // points. Events: left middle right drag rightdrag wheelup wheeldown.
@@ -265,6 +274,10 @@ public:
     wchar_t beneath(int cell) const { return awake(g.transient_chars.count(screen_chars[cell]) ? memory[cell].c : screen_chars[cell]); }
     // The letter a trigger `?` stands for, when its number is that of a named key.
     void set_letter(wchar_t c) { letter = c; }
+    // Where the character of `#follow` was written last, or -1.
+    int followed() const { return followed_; }
+    // All of it again, after the window has moved.
+    void redraw();
 
     void reset(const Grammar2D &g, int row, int col);
 
@@ -363,6 +376,9 @@ private:
     bool matches(int r, int c, const Grammar2D::Rule &rule) const;
     void apply(int r, int c, const Grammar2D::Rule &rule, wchar_t key);
     wchar_t letter = 0;
+    int followed_ = -1;
+    // The trigger to look rules up by; the letter is kept in `letter`.
+    wchar_t heard(wchar_t key);
     // One step among the anchors of a rectangle, by looking at all of them.
     bool step_scan(wchar_t key, int r0, int r1, int c0, int c1,
                    int &score, Grammar2D::Fired *fired, char src);

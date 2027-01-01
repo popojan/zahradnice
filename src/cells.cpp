@@ -14,7 +14,10 @@ void Terminal::set(int r, int c, wchar_t ch, int slot, int attrs) {
 }
 
 void Terminal::put(int r, int c, wchar_t ch, int color_slot, int attrs) {
-    set(r + offset_row, c + offset_col, ch, color_slot, attrs);
+    r += offset_row;
+    c += offset_col;
+    if (r < window.top || c < window.left || r - window.top >= window.rows || c - window.left >= window.cols) return;
+    set(r, c, ch, color_slot, attrs);
 }
 
 void Terminal::register_pair(int slot, char fore, char back) {

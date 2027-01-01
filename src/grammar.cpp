@@ -327,6 +327,8 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
                         } else if (keyword == L"help") {
                             // #help Help text for status line
                             help_text = args;
+                        } else if (keyword == L"follow") {
+                            if (!args.empty()) follow = args[0];
                         } else if (keyword == L"transient") {
                             // #transient <chars> - chars that don't update memory.c on write
                             // (overlay semantic; required by moving-particle / cursor patterns).
@@ -593,6 +595,7 @@ void Grammar2D::addRule(const std::wstring &lhs, const std::wstring &rhs, int so
         rule.ctxrep = rule.lhs;
     }
     rule.rep = lhs.length() > 4 ? lhs[4] : L' ';
+    triggers.insert(rule.key);
     std::replace(rule.rhs.begin(), rule.rhs.end(), L'*', rule.lhs);
     R[s].push_back(rule);
 }
@@ -640,6 +643,7 @@ Derivation::Derivation(): memory(nullptr), screen_chars(nullptr), clear_needed(t
 
 void Derivation::reset(const Grammar2D &g, int row, int col) {
     this->g = g;
+    followed_ = -1;
     anchor_cache.clear();   // the grammar just changed
     rule_index.clear();
     active_valid = false;
@@ -756,6 +760,7 @@ void Derivation::start(wchar_t param_key) {
                 const wchar_t sym = word[(cc - c_lo) % len];
                 if (display_) display_->put(rr, cc, sym, 0, 0);
                 screen_chars[rr * col + cc] = sym;
+                if (sym == g.follow) followed_ = rr * col + cc;
                 ink[rr * col + cc] = {0, 0};
             }
         }
@@ -973,7 +978,7 @@ bool Derivation::fire(wchar_t key, int r, int c, const Grammar2D::Rule &rule, si
     score += rule.reward;
     if (stats_fp) ++stats[stats_key(rule.lhs, idx)].applied;
     ++event_step;
-    if (trace_fp) log_apply(score, src, key, rule.lhs, idx, r, c);
+    if (trace_fp) log_apply(score, src, key == L'?' && letter ? letter : key, rule.lhs, idx, r, c);
     return true;
 }
 
@@ -999,8 +1004,15 @@ bool Derivation::step_scan(wchar_t key, int r0, int r1, int c0, int c1,
     return fire(key, pick->r, pick->c, *pick->rule, pick->idx, score, fired, src);
 }
 
+wchar_t Derivation::heard(wchar_t key) {
+    if (key == L'?' || !g.triggers.count(L'?')) return key;
+    letter = key;
+    return g.triggers.count(key) || !g.is_letter(key) ? key : L'?';
+}
+
 bool Derivation::step_at(wchar_t key, int r, int c, int &score,
                          Grammar2D::Fired *fired, char src) {
+    key = heard(key);
     if (r < 1 || r >= row || c < 0 || c >= col) return false;
     const auto [tw, th] = g.tile_of(key);
     const int r0 = (r - 1) / th * th + 1;
@@ -1009,6 +1021,7 @@ bool Derivation::step_at(wchar_t key, int r, int c, int &score,
 }
 
 bool Derivation::step(wchar_t key, int &score, Grammar2D::Fired *fired, char src) {
+    key = heard(key);
     if (incremental && !stats_fp) return step_incremental(key, score, fired, src);
     return step_scan(key, 1, row, 0, col, score, fired, src);
 }
@@ -1061,6 +1074,7 @@ void Derivation::apply(int r, int c, const Grammar2D::Rule &rule, wchar_t key) {
         const int pair = getColor(d.fore, d.back), attrs = d.fore_attrs | d.back_attrs;
         if (display_) display_->put(wr, wc, awake(d.c), pair, attrs);
         screen_chars[cell] = d.c;
+        if (d.c == g.follow) followed_ = cell;
         ink[cell] = {static_cast<short>(pair), static_cast<short>(attrs)};
         // A transient character leaves what is underneath, but for the paper.
         if (!w.transient) mem = d;
@@ -1071,6 +1085,14 @@ void Derivation::apply(int r, int c, const Grammar2D::Rule &rule, wchar_t key) {
                           old_memc, mem.c, rule.lhsa.c_str());
         if (active_valid && d.c != old_screen) dirty.push_back({cell, old_screen});
     }
+}
+
+void Derivation::redraw() {
+    if (!display_) return;
+    display_->clear();
+    for (int cell = col; cell < row * col; ++cell)
+        if (screen_chars[cell] != L' ' || ink[cell].pair)
+            display_->put(cell / col, cell % col, awake(screen_chars[cell]), ink[cell].pair, ink[cell].attrs);
 }
 
 Derivation::G Derivation::shown(int cell) const {
@@ -1084,6 +1106,7 @@ Derivation::G Derivation::shown(int cell) const {
 void Derivation::paint(int cell, const G &top, const G &under) {
     const int pair = getColor(top.fore, top.back);
     screen_chars[cell] = top.c;
+    if (top.c == g.follow) followed_ = cell;
     ink[cell] = {static_cast<short>(pair), static_cast<short>(top.fore_attrs)};
     memory[cell] = under;
     active_valid = false;

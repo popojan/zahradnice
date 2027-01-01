@@ -871,9 +871,11 @@ int main(int argc, char *argv[]) {
 
     // Compute viewport size + centering offset from --screen vs actual terminal
     const int actual_row = terminal.rows(), actual_col = terminal.cols();
-    int eff_row = (screen_rows > 0) ? screen_rows : actual_row;
-    int eff_col = (screen_cols > 0) ? screen_cols : actual_col;
-    if (eff_row > actual_row || eff_col > actual_col) {
+    // The world may be larger than the window on it, if the program says whom to follow.
+    int world_row = (screen_rows > 0) ? screen_rows : actual_row;
+    int world_col = (screen_cols > 0) ? screen_cols : actual_col;
+    const int eff_row = std::min(world_row, actual_row), eff_col = std::min(world_col, actual_col);
+    if (Grammar2D peek; (world_row > eff_row || world_col > eff_col) && !(peek.loadFromFile(config) && peek.follow)) {
         terminal.close();
         std::fprintf(stderr, "%s%d,%d, exceeds actual terminal %dx%d; resize and retry\n",
                      (resuming ? "the picture, " : "--screen "), screen_rows, screen_cols, actual_row, actual_col);
@@ -882,12 +884,14 @@ int main(int argc, char *argv[]) {
     int off_row = (actual_row - eff_row) / 2;
     int off_col = (actual_col - eff_col) / 2;
     w.set_render_offset(off_row, off_col);
+    terminal.set_window(off_row + 1, off_col, eff_row - 1, eff_col);
+    int top = 0, left = 0;          // rows and columns of the world before the window
 
     // Trace header: tool version, seed, viewport dimensions (constrained or actual)
     if (trace_fp) {
         fprintf(trace_fp, "# zahradnice-trace v4\n");
         fprintf(trace_fp, "# seed=%d\n", actual_seed);
-        fprintf(trace_fp, "# screen=%d,%d\n", eff_row, eff_col);
+        fprintf(trace_fp, "# screen=%d,%d\n", world_row, world_col);
         // Only the overrides: this header is written before any program is
         // loaded, and an interactive session may visit several. The resolved
         // per-program vector is in the headless trace, which is what the
@@ -927,7 +931,7 @@ int main(int argc, char *argv[]) {
     auto show_source = [&](const std::string& path) {
         std::string text;
         if (!read_file(zg::changed(path), text)) tell("no " + path);
-        else if (!zg::fits(text, eff_row, eff_col)) tell("too large for this screen: " + path);
+        else if (const auto [rows, cols] = zg::needs(text); 1.0 * (rows + eff_row) * std::max(cols, eff_col) > 1e6) tell("too large: " + path);
         else { source = path; return true; }
         return false;
     };
@@ -1007,8 +1011,24 @@ int main(int argc, char *argv[]) {
 
         // Control key translation handled by reverse dictionary mappings
 
-        row = eff_row;
-        col = eff_col;
+        // A source gets the room it needs and a screen more; a world brought back, what it had.
+        if (resuming) {
+            world_row = picture.rows;
+            world_col = picture.cols;
+        } else if (!source.empty()) {
+            std::string text;
+            read_file(zg::changed(source), text);
+            const auto [rows, cols] = zg::needs(text);
+            world_row = std::max(eff_row, rows + eff_row - 1);
+            world_col = std::max(eff_col, cols + 2);
+        } else if (!cfg.follow) {
+            world_row = eff_row;
+            world_col = eff_col;
+        }
+        row = world_row;
+        col = world_col;
+        top = left = 0;
+        w.set_render_offset(off_row, off_col);
 
         //top row reserved as status line
         w.reset(cfg, row, col);
@@ -1037,9 +1057,22 @@ int main(int argc, char *argv[]) {
         // Restore preserved display info
         rule.lhsa = preserved_rule_lhsa;
 
+        // The window goes along with the one it follows, and no further than it must.
+        auto move_window = [&]() {
+            if (w.followed() < 0) return;
+            const int r = w.followed() / col, c = w.followed() % col;
+            const int t = std::clamp(top, r - (eff_row - 1), r - 1), l = std::clamp(left, c - (eff_col - 1), c);
+            if (t == top && l == left) return;
+            top = t;
+            left = l;
+            w.set_render_offset(off_row - top, off_col - left);
+            w.redraw();
+        };
+
         auto draw_frame = [&]() {
+            move_window();
             // print status using template system (row 0 of the centred viewport)
-            terminal.blank(off_row, off_col, col);
+            terminal.blank(off_row, off_col, eff_col);
 
             // Render left part (template content)
             std::wstring left_content = render_statusline(
@@ -1051,7 +1084,7 @@ int main(int argc, char *argv[]) {
             if (display_width < 0) display_width = lhsa_truncated.length(); // fallback for non-printable chars
 
             // Ensure space for rule display
-            int max_left_width = col - display_width - 1;
+            int max_left_width = eff_col - display_width - 1;
             int left_display_width = wcswidth(left_content.c_str(), left_content.length());
             if (left_display_width < 0) left_display_width = left_content.length();
 
@@ -1075,8 +1108,8 @@ int main(int argc, char *argv[]) {
             }
 
             // Display right content (rule) - shift one char left to keep cursor on top row
-            if (display_width > 0 && display_width < col) {
-                int start_col = col - display_width - 1;  // Shift one position left
+            if (display_width > 0 && display_width < eff_col) {
+                int start_col = eff_col - display_width - 1;  // Shift one position left
                 if (start_col >= 0) {
                     terminal.print(off_row, off_col + start_col, lhsa_truncated);
                 }
@@ -1122,7 +1155,8 @@ int main(int argc, char *argv[]) {
 
             int key = terminal.key(sleep_ms);
             if (key == Terminal::MOUSE) {
-                mouse.read(cfg.mouse, cfg, off_row, off_col, clicks);
+                mouse.read(cfg.mouse, cfg, off_row - top, off_col - left, clicks);
+                std::erase_if(clicks, [&](const Placed& p) { return p.r <= top || p.r >= top + eff_row; });
                 key = Terminal::NONE;
             }
             wch = key;
@@ -1257,7 +1291,7 @@ int main(int argc, char *argv[]) {
                                 sound_cache.clear();
                             } else if (!world) {
                                 if (show_source(path)) break;
-                            } else if (zg::Picture p; p.read(zg::changed(path)) && p.rows == eff_row && p.cols == eff_col) {
+                            } else if (zg::Picture p; p.read(zg::changed(path))) {
                                 picture = p;
                                 score = p.score;
                                 moves = p.moves;

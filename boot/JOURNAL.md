@@ -160,6 +160,11 @@ Not covered: speakers in a monitor (they hang on the graphics card), laptops wit
 - The same world goes on under the new rules: `save`, then `load` of the picture that F4 had put aside.
 - *The name and the thing.* When the editor edited itself, its source came alive: the symbols it describes are those it acts on, and the text ran errands. A text on the screen is made of terminals now, a second copy of the alphabet that no rule touches. After that the editor edits itself, and goes on improved.
 - It overwrites and never pushes: rules cannot copy a character they do not name, and a drawing is not to be pushed anyway.
-- One screen per program is less than it sounds: of 100 programs outside Sokoban 36 fit 49 lines. Flowers has 302.
 
 The whole first plane of Unifont is on the stick now, 2.2 MB, read when a glyph is asked for that is not built in.
+
+**A world larger than the screen.** At first a program had to fit on the screen to be changed, and two thirds did not. Pages were proposed and dropped: `save` would have had to know which part is shown, a state hidden in the engine for the sake of one program. Instead the world can be larger than the screen now, and the screen is a window on it: `#follow ▮`. It moves by the least that keeps the cursor visible; to go by ten rows is a rule of the editor. `load` and `save` stay what they were, the whole world. Any program can use it, for a maze larger than the monitor.
+
+Flowers, 302 lines, was opened in the OS, changed in line 221, and the same garden went on with the same flowers.
+
+Characters no keyboard has: Ctrl-U and the code, `2588` for a full block. It is in the keyboard of `boot/`, for a terminal on Linux has its own way (Ctrl-Shift-U in kitty).

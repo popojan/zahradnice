@@ -14,6 +14,7 @@ import time
 from ptyharness import REPO, F12, Child
 
 F4, F5, F8, F10 = b'\x1bOS', b'\x1b[15~', b'\x1b[19~', b'\x1b[21~'
+PGDN = b'\x1b[6~'
 UP, DOWN, RIGHT, LEFT = b'\x1b[A', b'\x1b[B', b'\x1b[C', b'\x1b[D'
 HOME, DEL, BACK, ENTER = b'\x1b[H', b'\x1b[3~', b'\x7f', b'\r'
 
@@ -38,13 +39,13 @@ def check(name, ok, *seen):
 class Desk:
     """A folder with programs/, and zahradnice running there."""
 
-    def __init__(self, binary, **files):
+    def __init__(self, binary, args=('programs/a.cfg', '--seed', '1'), **files):
         self.dir = tempfile.mkdtemp(dir=os.environ.get('TMPDIR'))
         os.mkdir(self.dir + '/programs')
         shutil.copy(REPO + '/programs/edit.cfg', self.dir + '/programs/')
         for name, text in files.items():
             open(f'{self.dir}/programs/{name}.cfg', 'w').write(text)
-        self.run = Child(os.path.abspath(binary), ['programs/a.cfg', '--seed', '1'], cwd=self.dir, rows=52, cols=100)
+        self.run = Child(os.path.abspath(binary), list(args), cwd=self.dir, rows=52, cols=100)
         time.sleep(.5)
 
     def type(self, *keys):
@@ -144,16 +145,43 @@ def mistakes(binary):
     check('and-can-be-mended', any('>' in r for r in s[1:]) and '▮' not in ''.join(s), s[0])
     d.done()
 
-    d = Desk(binary, a=GROW + '# more\n' * 60)
+
+def large(binary):
+    long = GROW + ''.join(f'# line {i}\n' for i in range(7, 301))
+    d = Desk(binary, a=long)
     d.type(F4)
+    check('a-long-one-opens', d.screen()[51].startswith('# line 51'), d.screen()[50:])
+    d.type(*[DOWN] * 51)
     s = d.screen()
-    check('too-large-is-refused', 'too large' in s[0] and '▮' not in ''.join(s), s[0])
+    check('window-moves-by-the-least', s[1].startswith('#help') and s[51].startswith('▮ line 52'), s[1], s[51])
+    d.type(*[UP] * 51)
+    check('and-back', d.screen()[1].startswith('▮!'), d.screen()[1])
+    d.type(*[PGDN] * 29, *[DOWN] * 3, *[RIGHT] * 10, b'XY')
+    s = d.screen()
+    check('far-down', any(r.startswith('# line 294XY▮') or r.startswith('# line 29') and 'XY▮' in r for r in s), s[40:])
+    d.type(F5)
+    time.sleep(.5)
+    got = d.file('changes/programs/a.cfg') or ''
+    diff = [(a, b) for a, b in zip(long.split('\n'), got.split('\n')) if a != b]
+    check('only-that-line-changed', len(diff) == 1 and len(got) == len(long) + 2, diff[:3], len(got), len(long))
+    s = d.screen()
+    check('world-has-its-size-again', any('>' in r for r in s[1:]) and '▮' not in ''.join(s), s[:3])
+    d.done()
+
+    # Any program: a hero in a world larger than the window.
+    hero = '#! {help}\n#help hero\n#follow H\n#transient H\n^.**\n^Hul\n==Hs$\n@\n@\n@\nH\n==Hd$\n@@@H\n'
+    d = Desk(binary, args=['programs/a.cfg', '--screen', '200,300'], a=hero)
+    d.type(*[b's'] * 60, *[b'd'] * 120)
+    s = d.screen()
+    check('a-hero-is-followed', s[51][99:] == 'H', s[51])
+    d.done()
+    d = Desk(binary, args=['programs/a.cfg', '--screen', '200,300'], a=GROW)
+    time.sleep(.3)
+    check('without-follow-too-large-is-refused', d.run.ticks() is None)
     d.done()
 
 
 def itself(binary):
-    lines = open(REPO + '/programs/edit.cfg', encoding='utf8').read().count('\n')
-    check('editor-fits-45-rows', lines <= 44, lines)
     d = Desk(binary, a=GROW)
     d.type(F4, F4)
     s = d.screen()
@@ -173,7 +201,7 @@ def itself(binary):
 
 if __name__ == '__main__':
     binary = sys.argv[1] if len(sys.argv) > 1 else './zahradnice'
-    for part in (changing, keys, mistakes, itself):
+    for part in (changing, keys, mistakes, large, itself):
         part(binary)
     print('edit:', 'all passed' if not failed else f'{failed} failed')
     sys.exit(failed > 0)

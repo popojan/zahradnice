@@ -243,6 +243,32 @@ static void tell_mouse(Terminal &t, bool drag, std::vector<size_t> &touched) {
     }
 }
 
+// Ctrl-U and up to four hexadecimal digits are the character of that code. They
+// are told at the top right, over what is there, and are no keys to anybody else.
+wchar_t Terminal::ask_code() {
+    const int at = cols_ - 8;
+    const std::vector<Cell> under(want.begin() + at, want.begin() + cols_);
+    wchar_t code = 0;
+    int digits = 0;
+    for (bool done = false; !done;) {
+        std::wstring s = L" U+";
+        for (int i = digits; i--;) s += L"0123456789ABCDEF"[code >> (4 * i) & 15];
+        print(0, at, s + std::wstring(8 - s.size(), L' '));
+        show();
+        efi_key k;
+        u64 which;
+        while (EFI_ERROR(firmware->in->read_key(firmware->in, &k))) firmware->boot->wait_for_event(1, &firmware->in->wait_for_key, &which);
+        const int c = k.ch | 32;
+        const int d = k.ch >= '0' && k.ch <= '9' ? k.ch - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+        if (d >= 0) { code = code << 4 | d; done = ++digits == 4; }
+        else if (k.ch == 8 && digits) { code >>= 4; --digits; }
+        else { if (k.scan == SCAN_ESC) code = 0; done = true; }
+    }
+    std::copy(under.begin(), under.end(), want.begin() + at);
+    show();
+    return code >= L' ' && (code < 0xD800 || code > 0xDFFF) ? code : 0;
+}
+
 int Terminal::key(int ms) {
     efi_text_in *in = firmware->in;
     efi_key k;
@@ -265,6 +291,10 @@ int Terminal::key(int ms) {
         if (wait) firmware->boot->set_timer(alarm, 2, wait * 10);
         u64 which;
         firmware->boot->wait_for_event(wait ? 2 : 1, events, &which);
+    }
+    if (k.ch == 21) {
+        const wchar_t c = ask_code();
+        return c ? typed(c) : NONE;
     }
     if (k.ch) return k.ch == '\r' ? ENTER : k.ch == 8 ? BACKSPACE : typed(k.ch);
     switch (k.scan) {

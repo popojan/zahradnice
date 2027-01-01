@@ -2,6 +2,7 @@
 #include "wide_io.h"
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -78,13 +79,13 @@ void zg::put_text(const std::string& text, Derivation& w) {
         }
 }
 
-bool zg::fits(const std::string& text, int rows, int cols) {
+std::pair<int, int> zg::needs(const std::string& text) {
     const std::wstring all = from_utf8(text);
     std::wstring line;
-    size_t pos = 0;
-    int n = 1;
-    while (next_line(all, pos, line)) if (++n > rows || static_cast<int>(line.size()) >= cols) return false;
-    return true;
+    size_t pos = 0, widest = 0;
+    int rows = 1;
+    for (; next_line(all, pos, line); ++rows) widest = std::max(widest, line.size());
+    return {rows, static_cast<int>(widest)};
 }
 
 std::string zg::path_from(const std::string& from, const std::string& to) {

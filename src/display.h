@@ -27,5 +27,8 @@ public:
 
     virtual void set_offset(int dr, int dc) {}
 
+    // put() draws nowhere else, in cells of the display.
+    virtual void set_window(int top, int left, int rows, int cols) {}
+
     virtual void clear() {}
 };
