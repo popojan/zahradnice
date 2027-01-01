@@ -37,6 +37,7 @@ MENUS = {                               # file: title, what `q` does, (label, pa
         ('Timers', '06-timers.cfg'), ('Memory', '07-memory.cfg'), ('Walking', '08-walking.cfg'),
         ('Mouse', '09-mouse.cfg'), ('Programs', '10-programs.cfg'),
         ('Filter', '11-filter.cfg'),
+        ('Sounds', '12-sounds.cfg'),
         ('Ring', 'circle')]),
 }
 # programs that end up elsewhere than they began: (menu, label, path)

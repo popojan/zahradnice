@@ -200,6 +200,24 @@ A key asks for one matching rule anywhere; a mouse event asks for one matching r
 
 `#sound <char> <path>` — registers `<char>` as a sound trigger and loads the WAV file at `<path>`. Sound paths are resolved relative to the program file's directory (with fallback to current working directory). Reference `<char>` in rule header field `S` (sound) to play the sound when the rule fires.
 
+`#sound <char> <words>` — the same without a file: the sound is told in words, and computed.
+
+```
+#sound K sine 2240 12
+#sound B noise 900 290 80
+#sound C sine 523 150, sine 659 150, sine 784 400
+#sound U saw 300>900 400 20 flat + sine 150 400
+```
+
+A tone is `<wave> <Hz> <ms> [<loudness>] [flat]`:
+
+- The wave is `sine`, `square`, `saw` or `noise`. For noise, Hz says where it ends: low is a rumble, high a hiss.
+- `300>900` glides from one pitch to the other.
+- Loudness is in percent, 30 unless said otherwise.
+- A tone fades away like something struck; with `flat` it stays as loud as it began.
+
+Tones joined by `+` sound together, those after `,` follow when all before have ended. `rest <ms>` is silence.
+
 ### Programs
 
 `#program <char> <path>` — maps `<char>` to another program file. When a rule with `<char>` in header field `S` fires, `<path>` is loaded and goes on with the screen as it is. Path resolution is the same as for `#include`. If a character is mapped twice, the later line holds.

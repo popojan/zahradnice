@@ -21,7 +21,7 @@ LINK = ld.lld -m i386pep --subsystem=efi_application -e efi_main --gc-sections -
 
 # The one path that firmware tries on a stick it knows nothing about.
 BOOT = build/esp/EFI/BOOT/BOOTX64.EFI
-ENGINE = grammar picture display_headless status headless_runner
+ENGINE = synth grammar picture display_headless status headless_runner
 RUNTIME = build/start.o build/libc.o build/libcxx.o
 SCREEN = build/sound.o build/mixer.o build/framebuffer.o build/probe.o build/native.o build/terminal.o
 

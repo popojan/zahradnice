@@ -10,6 +10,7 @@
 #include <chrono>
 #include <SDL2/SDL_mixer.h>
 #include "sample.h"
+#include "synth.h"
 #include <cstdlib>
 #include <algorithm>
 #include <unistd.h>
@@ -69,7 +70,7 @@ static bool take_screenshot(const std::string& filename, int top, int left, int 
 
 std::string resolve_sound_path(const std::string& sound_path, const std::string& program_dir) {
     // If path is already absolute, use as-is
-    if (!sound_path.empty() && sound_path[0] == '/') {
+    if ((!sound_path.empty() && sound_path[0] == '/') || zg::is_tone(sound_path)) {
         return sound_path;
     }
 

@@ -1,7 +1,7 @@
 CXX = g++
 STD = -std=c++20
-ENGINE_SRCS = src/zahradnice.cpp src/sample.cpp src/terminal.cpp src/cells.cpp
-ENGINE_LIBS = -lz -lSDL2_mixer
+ENGINE_SRCS = src/zahradnice.cpp src/sample.cpp src/synth.cpp src/terminal.cpp src/cells.cpp
+ENGINE_LIBS = -lz -lSDL2_mixer -lSDL2
 
 SIZE_FLAGS = -Os -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti -fmerge-all-constants -flto
 SIZE_LDFLAGS = -Wl,--gc-sections

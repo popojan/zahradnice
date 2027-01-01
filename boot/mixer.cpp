@@ -23,9 +23,8 @@ int Mix_PlayChannel(int, Mix_Chunk *c, int) {
 }
 
 // Plain WAV of 8, 16, 24 or 32 bits, brought to 48000 stereo frames a second.
-Mix_Chunk *Mix_LoadWAV(const char *path) {
-    std::string file;
-    if (!read_file(path, file) || file.size() < 12 || file.compare(0, 4, "RIFF") || file.compare(8, 4, "WAVE")) return nullptr;
+static Mix_Chunk *from_wav(const std::string &file) {
+    if (file.size() < 12 || file.compare(0, 4, "RIFF") || file.compare(8, 4, "WAVE")) return nullptr;
     auto number = [&](size_t at, int bytes) {
         u32 x = 0;
         for (int i = bytes; i--;) x = x << 8 | static_cast<u8>(file[at + static_cast<size_t>(i)]);
@@ -62,3 +61,15 @@ Mix_Chunk *Mix_LoadWAV(const char *path) {
     }
     return nullptr;
 }
+
+Mix_Chunk *Mix_LoadWAV(const char *path) {
+    std::string file;
+    return read_file(path, file) ? from_wav(file) : nullptr;
+}
+
+static std::string in_memory;
+SDL_RWops *SDL_RWFromConstMem(const void *from, int n) {
+    in_memory.assign(static_cast<const char *>(from), static_cast<size_t>(n));
+    return nullptr;
+}
+Mix_Chunk *Mix_LoadWAV_RW(SDL_RWops *, int) { return from_wav(in_memory); }

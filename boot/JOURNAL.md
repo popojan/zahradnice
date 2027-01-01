@@ -149,3 +149,5 @@ QEMU records what its sound chip plays. Click, clack and chime in the recording 
 Not covered: speakers in a monitor (they hang on the graphics card), laptops with amplifiers of their own, and the newest chips, which want commands by rings (CORB).
 
 **Heard.** On the Gigabyte the ALC889 plays through the green jack at the first attempt: click, clack, chime, and the sounds of the programs. Screen, keys, mouse, files and sound: what the programs use on Linux, they have here.
+
+**Sounds in words.** `#sound K sine 2240 14 + noise 6000 8`, here and on Linux: `src/synth.cpp`, no libm, so the samples are the same. `demos/12-sounds.cfg` has the six sounds of the programs next to their recordings, drawn after their spectra: the chime is nearly a pure tone of 2242 Hz, the clack one of 2350 with neighbours. The recording of the click begins with 63 ms of silence, a computed one at once. 4 kB of program against 720 kB of WAV. The programs keep their files until ears have decided.
