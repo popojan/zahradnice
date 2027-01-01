@@ -104,7 +104,8 @@ int run_headless_input(const HeadlessOptions& given) {
 
     Derivation w;
     HeadlessDisplay disp;
-    disp.resize(opts.rows, opts.cols);
+    std::pair<int, int> world(opts.rows, opts.cols);
+    disp.resize(world.first, world.second);
     w.set_display(&disp);
     w.set_incremental(!opts.scan);
 
@@ -244,7 +245,12 @@ int run_headless_input(const HeadlessOptions& given) {
         if (!g.help.empty()) active_template = g.help;
         help_text = g.help_text;
 
-        w.reset(g, opts.rows, opts.cols);
+        const auto size = resuming ? std::make_pair(picture.rows, picture.cols) : g.world(opts.rows, opts.cols);
+        if (size != world) {
+            world = size;
+            disp.resize(world.first, world.second);
+        }
+        w.reset(g, world.first, world.second);
         w.init(clear_screen);
         clear_screen = false;
         if (resuming) picture.put(w);
@@ -328,7 +334,7 @@ int run_headless_input(const HeadlessOptions& given) {
                     w.dump_stats_for_program(config);
                     w.log_program_load(config, score);
                     w.init(true);
-                    w.reset(g, opts.rows, opts.cols);
+                    w.reset(g, world.first, world.second);
                     w.start();
                 } else if (const std::string to = leave_for(action, config, initial_config);
                            !to.empty()) {
@@ -369,7 +375,7 @@ int run_headless_input(const HeadlessOptions& given) {
     if (!opts.dump_path.empty()) {
         std::wstring line = format_status_line(active_template, help_text, score,
                                                static_cast<int>(events),
-                                               0, last_lhsa, opts.cols);
+                                               0, last_lhsa, world.second);
         disp.set_status(line);
         dump_screen_by_ext(disp, opts.dump_path);
     }

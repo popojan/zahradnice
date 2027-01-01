@@ -335,6 +335,7 @@ static int run_replay(const std::string &replay_path, int delay_ms,
     int rep_off_row = (host_row - rec_rows) / 2;
     int rep_off_col = (host_col - rec_cols) / 2;
     w.set_render_offset(rep_off_row, rep_off_col);
+    terminal.set_window(rep_off_row + 1, rep_off_col, rec_rows - 1, rec_cols);
 
     auto take_replay_screenshot = [&]() {
         if (headless) return;  // step 6 will route to display->dump_*
@@ -462,7 +463,8 @@ static int run_replay(const std::string &replay_path, int delay_ms,
 
             if (!cur_cfg->help.empty()) caption = cur_cfg->help;
 
-            w.reset(*cur_cfg, rec_rows, rec_cols);
+            const auto [rows, cols] = cur_cfg->world(rec_rows, rec_cols);
+            w.reset(*cur_cfg, rows, cols);
             w.init(first_load || action == "clear");
             first_load = false;
             if (resuming) picture.put(w);
@@ -871,11 +873,12 @@ int main(int argc, char *argv[]) {
 
     // Compute viewport size + centering offset from --screen vs actual terminal
     const int actual_row = terminal.rows(), actual_col = terminal.cols();
-    // The world may be larger than the window on it, if the program says whom to follow.
+    // A picture may be larger than the window on it, if its program says whom to follow.
     int world_row = (screen_rows > 0) ? screen_rows : actual_row;
     int world_col = (screen_cols > 0) ? screen_cols : actual_col;
     const int eff_row = std::min(world_row, actual_row), eff_col = std::min(world_col, actual_col);
-    if (Grammar2D peek; (world_row > eff_row || world_col > eff_col) && !(peek.loadFromFile(config) && peek.follow)) {
+    if (Grammar2D peek; (world_row > eff_row || world_col > eff_col)
+                        && !(resuming && peek.loadFromFile(config) && peek.follow)) {
         terminal.close();
         std::fprintf(stderr, "%s%d,%d, exceeds actual terminal %dx%d; resize and retry\n",
                      (resuming ? "the picture, " : "--screen "), screen_rows, screen_cols, actual_row, actual_col);
@@ -928,12 +931,15 @@ int main(int argc, char *argv[]) {
         notice = from_utf8(s);
         notice_ends = std::chrono::steady_clock::now() + std::chrono::seconds(4);
     };
-    auto show_source = [&](const std::string& path) {
+    auto show_source = [&](const std::string& path, const std::string& reader) {
         std::string text;
-        if (!read_file(zg::changed(path), text)) tell("no " + path);
-        else if (const auto [rows, cols] = zg::needs(text); 1.0 * (rows + eff_row) * std::max(cols, eff_col) > 1e6) tell("too large: " + path);
-        else { source = path; return true; }
-        return false;
+        Grammar2D r;
+        if (!read_file(zg::changed(path), text)) { tell("no " + path); return false; }
+        if (!r.loadFromFile(reader)) { tell("no " + reader); return false; }
+        const auto needs = zg::needs(text), has = r.world(eff_row, eff_col);
+        if (needs.first > has.first || needs.second > has.second) { tell("too large for its #world: " + path); return false; }
+        source = path;
+        return true;
     };
 
     std::string why;                // the program gave up
@@ -967,7 +973,7 @@ int main(int argc, char *argv[]) {
             if (callers.count(config)) cfg.param_overrides["caller"] = zg::path_from(config, callers[config]);
             if (cfg.loadFromFile(config) == false) {
                 // Spoilt by its own author: back to the source.
-                if (zg::changed(config) != config && config != EDITOR && show_source(config)) {
+                if (zg::changed(config) != config && config != EDITOR && show_source(config, EDITOR)) {
                     tell(cfg.load_error.empty() ? "cannot be read" : cfg.load_error);
                     resuming = false;
                     config = EDITOR;
@@ -1011,22 +1017,8 @@ int main(int argc, char *argv[]) {
 
         // Control key translation handled by reverse dictionary mappings
 
-        // A source gets the room it needs and a screen more; a world brought back, what it had.
-        if (resuming) {
-            world_row = picture.rows;
-            world_col = picture.cols;
-        } else if (!source.empty()) {
-            std::string text;
-            read_file(zg::changed(source), text);
-            const auto [rows, cols] = zg::needs(text);
-            world_row = std::max(eff_row, rows + eff_row - 1);
-            world_col = std::max(eff_col, cols + 2);
-        } else if (!cfg.follow) {
-            world_row = eff_row;
-            world_col = eff_col;
-        }
-        row = world_row;
-        col = world_col;
+        // A world brought back is as large as it was.
+        std::tie(row, col) = resuming ? std::make_pair(picture.rows, picture.cols) : cfg.world(eff_row, eff_col);
         top = left = 0;
         w.set_render_offset(off_row, off_col);
 
@@ -1235,7 +1227,7 @@ int main(int argc, char *argv[]) {
             }
 
             if (wch == Terminal::F0 + 4) {
-                if (!show_source(config)) {
+                if (!show_source(config, EDITOR)) {
                     touch_frame();
                 } else if (!save_picture(zg::change_of(config + ".ansi"), w, config, score, moves, paused,
                                          callers.count(config) ? callers[config] : "")) {
@@ -1290,7 +1282,7 @@ int main(int argc, char *argv[]) {
                                 program_cache.clear();
                                 sound_cache.clear();
                             } else if (!world) {
-                                if (show_source(path)) break;
+                                if (show_source(path, config)) break;
                             } else if (zg::Picture p; p.read(zg::changed(path))) {
                                 picture = p;
                                 score = p.score;

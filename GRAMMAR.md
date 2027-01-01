@@ -258,10 +258,14 @@ When header field `4` or `5` contains a character that is not a digit, the engin
 
 `#follow <char>` — the screen is a window on a world that may be larger, and goes along with this character: by no more than keeps it visible, wherever it is written. For larger steps, let the character make them.
 
-The world is as large as the screen, unless
+`#world <width> <height>` — the size of the world, in tiles of `#grid`, so that it always wraps in whole ones; without `#grid` a tile is a cell. The status line is not counted. A program that does not say has a world as large as the screen, which is the terminal or `--screen R,C`.
 
-- `--screen R,C` says otherwise; without `#follow` it cannot be larger than the terminal;
-- it is a source shown by `load`, or a picture brought back: then it is as large as that.
+```
+#world 300 60
+#follow H
+```
+
+The size is fixed while the program runs, and a switch to a program with a world of another size begins on an empty one. A [picture](#saving) brings its own size. `load` refuses a text that the world has no room for.
 
 ### Transient characters
 
@@ -618,7 +622,7 @@ A picture does not know whether its program has changed since. One from an older
 - What is changed is saved under `changes/`, at the same path, and read in place of the original, by `#include` as well. Deleting `changes/` brings the originals back. Programs of your own belong into `user/`.
 - Only the interactive front end reads `changes/`; headless runs and tests see the originals, and ignore `save` and `load`.
 - `{caller}` is the program that was left for this one, as a path from here. It needs a default: `#parameter caller edit.cfg`.
-- The source is shown whole, in a world as large as it needs, and the window [follows](#the-window) the cursor.
+- The source is shown whole, in the `#world` of the editor, and the window [follows](#the-window) the cursor. Should 2000 lines not do, change the editor.
 - Typing overwrites and nothing is pushed aside. A new rule is as good at the end as in the middle; directives have to come before they are used.
 
 A text on the screen names symbols and is not them. So characters that `load` shows or a `?` rule writes are *terminals*: no rule of the running program reads or rewrites them, even if it has a symbol that looks the same. Inside they are a second copy of the alphabet, 0x100000 further on.

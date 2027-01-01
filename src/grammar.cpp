@@ -327,6 +327,15 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
                         } else if (keyword == L"help") {
                             // #help Help text for status line
                             help_text = args;
+                        } else if (keyword == L"world") {
+                            int vals[2] = {0, 0};
+                            parse_ints<2>(args, vals);
+                            if (vals[0] < 1 || vals[1] < 1 || 1.0 * vals[0] * vals[1] * grid_width * grid_height > 4e6) {
+                                load_error = "#world needs a width and a height, of four million cells at most";
+                                return false;
+                            }
+                            world_width = vals[0];
+                            world_height = vals[1];
                         } else if (keyword == L"follow") {
                             if (!args.empty()) follow = args[0];
                         } else if (keyword == L"transient") {

@@ -131,6 +131,12 @@ public:
 
     // `#follow <char>`: where the window is, if the world is larger.
     wchar_t follow = 0;
+    // `#world <width> <height>`, in tiles of #grid; 0 if it is the screen.
+    int world_width = 0, world_height = 0;
+    // Rows and columns of the world on a screen of that many, status line included.
+    std::pair<int, int> world(int rows, int cols) const {
+        return world_width ? std::make_pair(world_height * grid_height + 1, world_width * grid_width) : std::make_pair(rows, cols);
+    }
 
     // Triggers that rules name. Another character is to them like any other: one
     // that only `?` listens to, and needs no bookkeeping of its own.

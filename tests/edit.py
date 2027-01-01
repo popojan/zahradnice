@@ -117,7 +117,8 @@ def keys(binary):
     d.type(F4, RIGHT, RIGHT, BACK)
     check('backspace', d.screen()[1].startswith('a▮c'), d.screen()[1])
     d.type(RIGHT, DEL, LEFT, LEFT)
-    check('del', d.screen()[1].rstrip().startswith('▮   '[:2]), d.screen()[1])
+    s = d.screen()[1].rstrip()
+    check('del', s == '▮', s)
     d.type(DOWN, RIGHT, ENTER, b'@~$&?*', HOME, UP)
     s = d.screen()
     check('enter-home-up', s[2].startswith('▮ef') and s[3].startswith('@~$&?*'), s[:4])
@@ -127,9 +128,9 @@ def keys(binary):
     check('letters-with-numbers-of-keys', text == 'a\ndef\n@~$&?*\nžluťoučký\n', repr(text))
     d.type(F4, *[LEFT] * 3, b'x')
     check('left-margin-holds', d.screen()[1].startswith('x▮'), d.screen()[1])
-    d.type(*[RIGHT] * 110, b'y', b'y')
+    d.type(*[RIGHT] * 170, b'y', b'y')
     s = d.screen()
-    check('right-margin-holds', s[1].rstrip().endswith('▮│') and s[2].startswith('def'), s[1:3])
+    check('right-margin-holds', s[1].rstrip().endswith('▮') and 'y' not in s[1], s[1:3])
     d.done()
 
 
@@ -168,16 +169,22 @@ def large(binary):
     check('world-has-its-size-again', any('>' in r for r in s[1:]) and '▮' not in ''.join(s), s[:3])
     d.done()
 
+    d = Desk(binary, a=GROW + '# more\n' * 2000)
+    d.type(F4)
+    s = d.screen()
+    check('no-room-is-said', 'too large' in s[0] and '▮' not in ''.join(s), s[0])
+    d.done()
+
     # Any program: a hero in a world larger than the window.
-    hero = '#! {help}\n#help hero\n#follow H\n#transient H\n^.**\n^Hul\n==Hs$\n@\n@\n@\nH\n==Hd$\n@@@H\n'
-    d = Desk(binary, args=['programs/a.cfg', '--screen', '200,300'], a=hero)
+    hero = '#! {help}\n#help hero\n#world 300 200\n#follow H\n#transient H\n^.**\n^Hul\n==Hs$\n@\n@\n@\nH\n==Hd$\n@@@H\n'
+    d = Desk(binary, a=hero)
     d.type(*[b's'] * 60, *[b'd'] * 120)
     s = d.screen()
     check('a-hero-is-followed', s[51][99:] == 'H', s[51])
     d.done()
     d = Desk(binary, args=['programs/a.cfg', '--screen', '200,300'], a=GROW)
     time.sleep(.3)
-    check('without-follow-too-large-is-refused', d.run.ticks() is None)
+    check('screen-larger-than-terminal-is-refused', d.run.ticks() is None)
     d.done()
 
 
