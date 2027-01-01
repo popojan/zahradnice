@@ -28,7 +28,7 @@ pokus.*
 tatus
 __pycache__/
 
-# local sound library (core sounds at sounds/*.wav stay tracked)
+# local sound library
 sounds/bass/
 sounds/piano/
 sounds/vsup/

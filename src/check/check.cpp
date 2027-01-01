@@ -10,6 +10,7 @@
 //     unset (static).
 
 #include "../grammar.h"
+#include "../synth.h"
 #include "../wide_io.h"
 #include <algorithm>
 #include <clocale>
@@ -709,6 +710,11 @@ int cmd_lint(int argc, char *argv[]) {
         }
 
         std::vector<Finding> found;
+        for (const auto &[key, sound] : g.sound_paths)
+            if (zg::is_tone(sound) ? zg::tone_wav(sound).empty() : !sound.ends_with(".wav"))
+                found.push_back({0, true, "bad-sound",
+                    "neither a sound in words nor a path to a WAV: `" + sound
+                    + "`. It would be silent.", std::wstring(1, key)});
         for (const auto &kv : g.R) {
             for (const auto &r : kv.second) {
                 if (r.lhs == L' ' || r.lhs == L'~')

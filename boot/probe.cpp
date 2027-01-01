@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include <SDL2/SDL_mixer.h>
+#include "../src/synth.h"
 #include "../src/wide_io.h"
 
 static std::string report;
@@ -213,8 +214,9 @@ static void sounds() {
     if (!on) return;
     tell(" Now a click, a clack and a chime.\n");
     const u64 from = sound_played();
-    for (const char *name : {"sounds/click.wav", "sounds/clack.wav", "sounds/chime.wav"}) {
-        Mix_Chunk *c = Mix_LoadWAV(name);
+    for (const char *name : {"sine 2240 14 11 + noise 6000 8 10", "sine 2350 130 30 + noise 4000 15 30", "sine 2242 1600 37"}) {
+        const std::string wav = zg::tone_wav(name);
+        Mix_Chunk *c = Mix_LoadWAV_RW(SDL_RWFromConstMem(wav.data(), static_cast<int>(wav.size())), 1);
         if (!c || Mix_PlayChannel(-1, c, 0) < 0) tell(" %s does not play\n", name);
         firmware->boot->stall(700000);
     }

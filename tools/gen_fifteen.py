@@ -72,8 +72,8 @@ CORE = '''\
 #timing T 0
 #grid 6 3
 #mouse left l
-#sound K sounds/click.wav
-#sound C sounds/chime.wav
+#sound K sine 2240 14 11 + noise 6000 8 10 + sine 465 20 6
+#sound C sine 2242 1600 37 + sine 5861 250 3
 #control X clear
 #control Q return index.cfg
 

@@ -101,7 +101,7 @@ def menu(name):
         key = 'abcd'[i]
         keys[label].append(key)
         out += ['# another way back to %s' % label, '#program %s %s' % (key, path)]
-    out += ['#sound D sounds/clack.wav', '#control Q ' + ('return ' + up if up else 'quit'),
+    out += ['#sound D sine 2350 130 30 + sine 2215 110 12 + sine 1890 110 14 + noise 4000 15 30', '#control Q ' + ('return ' + up if up else 'quit'),
             '', '^', '^1cc?', DECODE]
     middle = len(entries) // 2
     for i, (label, _) in enumerate(entries):

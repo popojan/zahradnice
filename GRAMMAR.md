@@ -198,9 +198,7 @@ A key asks for one matching rule anywhere; a mouse event asks for one matching r
 
 ### Sounds
 
-`#sound <char> <path>` — registers `<char>` as a sound trigger and loads the WAV file at `<path>`. Sound paths are resolved relative to the program file's directory (with fallback to current working directory). Reference `<char>` in rule header field `S` (sound) to play the sound when the rule fires.
-
-`#sound <char> <words>` — the same without a file: the sound is told in words, and computed.
+`#sound <char> <words>` — registers `<char>` as a sound, told in words. Reference `<char>` in rule header field `S` (sound) to play it when the rule fires.
 
 ```
 #sound K sine 2240 12
@@ -217,6 +215,8 @@ A tone is `<wave> <Hz> <ms> [<loudness>] [flat]`:
 - A tone fades away like something struck; with `flat` it stays as loud as it began.
 
 Tones joined by `+` sound together, those after `,` follow when all before have ended. `rest <ms>` is silence.
+
+`#sound <char> <path>` loads a WAV file instead, from a path relative to the program file's directory (or else to the current one). No program of ours does.
 
 ### Programs
 

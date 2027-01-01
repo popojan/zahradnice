@@ -294,7 +294,7 @@ bool Grammar2D::loadFromFile(const std::string &fname) {
                                 mouse_tile[args[sp + 1]] = {w, h};
                             }
                         } else if (keyword == L"sound") {
-                            // #sound S sounds/file.wav
+                            // #sound S sine 440 100, or a path to a WAV
                             if (args.length() >= 3) {
                                 wchar_t sound_char = args[0];
                                 std::wstring path = args.substr(2); // Skip char and space

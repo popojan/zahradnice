@@ -99,10 +99,10 @@ zahradnice-headless: build/libgrammar-size.a src/headless_main.cpp
 
 # --- zahradnice-check: validation/inspection tool, links libgrammar.a ---
 
-build/check.o: src/check/check.cpp src/grammar.h | build
+build/check.o: src/check/check.cpp src/grammar.h src/synth.h | build
 	$(CXX) $(STD) -O2 -c $< -o $@
 
-zahradnice-check: build/check.o build/libgrammar-speed.a
+zahradnice-check: build/check.o src/synth.cpp build/libgrammar-speed.a
 	$(CXX) $(STD) -O2 $^ -o $@ -lz
 
 clean:
@@ -256,11 +256,6 @@ release:
 	cp zahradnice ${RELEASE_DIR}/zahradnice
 	cd ${RELEASE_DIR}; \
 	tar -czf zahradnice.tar.gz zahradnice/; \
-	cd ..
-	mkdir -p ${RELEASE_DIR}/zahradnice/sounds
-	cp sounds/*.wav ${RELEASE_DIR}/zahradnice/sounds
-	cd ${RELEASE_DIR}; \
-	tar -czf zahradnice-sounds.tar.gz zahradnice/sounds; \
 	rm -rf zahradnice
 
 # --- sokoban level scrape (unchanged) ---

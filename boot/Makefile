@@ -68,7 +68,6 @@ files:
 	@mkdir -p build/esp
 	cd .. && git ls-files -z -- 'programs/*.cfg' 'demos/*.cfg' 'experiments/*.cfg' | \
 		grep -zv archived | xargs -0 cp --parents -t boot/build/esp
-	cd .. && git ls-files -z -- 'sounds/*.wav' | xargs -0 cp --parents -t boot/build/esp
 	cp -r stick/. build/esp/
 	@rm -f build/esp/boot.args
 

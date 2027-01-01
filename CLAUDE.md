@@ -11,7 +11,7 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 **Primary build targets:**
 - `make` or `make zahradnice-speed` - Speed-optimized build (-O3)
 - `make zahradnice-size` - Size-optimized build (-Os with aggressive stripping)
-- `make release` - Packs `release/zahradnice.tar.gz` (the binary as built, every tracked program of `programs/`, `demos/`, `experiments/`) and the sounds
+- `make release` - Packs `release/zahradnice.tar.gz` (the binary as built, every tracked program of `programs/`, `demos/`, `experiments/`)
 - `make soko` - Downloads and processes Sokoban levels from web
 
 **Running programs:**
@@ -99,7 +99,7 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 1. Programs load paused by default - use SPACE to start
 2. Test changes by pressing `x` to reload current program
 3. Use manual stepping (B/M/T) to debug rule applications
-4. Check audio assets in `/sounds/` directory structure
+4. Sounds: `demos/12-sounds.cfg` has those in use
 5. Compressed programs (`.cfg.gz`) are used in release builds
 
 **Grammar debugging:**
@@ -108,9 +108,8 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 - Z-order determines visual layering (higher values in front)
 
 **Audio integration:**
-- Define sounds with `#=<key><path/to/file.wav>` dictionary entries
+- Define sounds in words, `#sound <key> sine 2240 14 + noise 6000 8` (GRAMMAR.md, "Sounds"; `src/synth.cpp`)
 - Reference in rule headers as sound character
-- Audio files organized in `/sounds/bass/`, `/sounds/piano/`, `/sounds/vsup/`
 
 ## Key Data Structures
 

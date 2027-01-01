@@ -62,7 +62,7 @@ Hand-write up to roughly a dozen rules. Beyond that (piece rotations, direction 
 
 ## Sound, colour, programs
 
-- `#sound <c> path.wav` before referencing `<c>` in header field S; assets under `sounds/`.
+- `#sound <c> sine 2240 14 + noise 6000 8` before referencing `<c>` in header field S; sounds are told in words, see GRAMMAR.md.
 - Colours 0–7 (bg 8 = transparent, reads saved cell background); aliases via `#color <c> <digit>[,BOLD|DIM]`.
 - Field S resolution order: `#program` → `#control` → sound.
 
