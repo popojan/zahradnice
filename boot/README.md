@@ -28,7 +28,6 @@ make -C boot            # build/esp: what belongs on the stick
 make -C boot run        # in a window
 make -C boot test       # traces and screens against those of Linux
 make -C boot probe      # the same, and it begins with a report to probe-*.txt
-make -C boot native     # the same, with the graphics card driven by its own driver
 make -C boot hello      # what the firmware has to offer, in the place of zahradnice
 ```
 
@@ -50,7 +49,9 @@ The first build downloads GNU Unifont (SIL Open Font License), of which some 460
 
 The sources of the engine are compiled as they are, `main()` included.
 
-**`boot.args`** on the stick stands for the command line, a run per line: `programs/places/zen.cfg --seed 4`. Without it the menu starts. `poweroff` switches off.
+**`boot.args`** on the stick stands for the command line, a run per line: `programs/places/zen.cfg --seed 4`. Without it `native` is run, for the best picture, and then the menu.
+
+**`cards.txt`** is written by `native`: graphics cards whose own driver was tried, `good` or `failed`. A failed one is not tried again until its line is deleted. `poweroff` switches off.
 
 F12 saves a screenshot to the stick. ESC leaves; the PC goes on starting as if nothing had happened.
 

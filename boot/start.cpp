@@ -12,7 +12,7 @@ efi_file *root;
 int main(int, char **);
 void release_memory();
 int probe();
-bool native();
+bool native(bool always);
 
 // The firmware promises 128 kB of stack; the engine was written for 8 MB.
 static constexpr u64 STACK = 1 << 20;
@@ -35,7 +35,7 @@ on_stack:
 // `native` tries to have the graphics card driven by its own driver. This is how the tests drive us.
 static std::vector<std::vector<std::string>> runs() {
     std::string text;
-    if (!read_file("boot.args", text)) text = "programs/index.cfg";
+    if (!read_file("boot.args", text)) text = "native\nprograms/index.cfg";
     std::vector<std::vector<std::string>> all(1);
     std::string word;
     for (const char c : text + "\n") {
@@ -66,7 +66,7 @@ extern "C" efi_status efi_main(efi_handle image, efi_system *system) {
     int result = 0;
     for (auto &words : runs()) {
         if (words[0] == "probe") { probe(); continue; }
-        if (words[0] == "native") { native(); continue; }
+        if (words[0] == "native") { native(words.size() > 1 && words[1] == "always"); continue; }
         if (words[0] == "poweroff") system->runtime->reset(RESET_SHUTDOWN, 0, 0, nullptr);
         std::vector<char *> argv = {const_cast<char *>("zahradnice")};
         for (auto &w : words) argv.push_back(w.data());

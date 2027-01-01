@@ -4,6 +4,9 @@
 //
 // Each step is written to native.txt before it is taken: if the PC stops, the
 // last line says where. Who sees nothing waits: after 20 s the PC starts anew.
+//
+// The stick remembers in cards.txt: a card that went well is not asked about
+// again, one that did not is left alone, until its line is deleted.
 #include "firmware.h"
 #include "../src/terminal.h"
 #include "../src/wide_io.h"
@@ -64,7 +67,7 @@ static bool wake(efi_handle card, const u8 *from, u32 size, bool packed, efi_han
     return !EFI_ERROR(s);
 }
 
-// What the monitor likes best, or else the largest.
+// What the monitor likes best; if it does not say, the largest in place of a small one.
 static void best_mode(efi_graphics *g) {
     static const efi_guid active = EDID_GUID;
     u32 width = 0, height = 0;
@@ -83,6 +86,7 @@ static void best_mode(efi_graphics *g) {
         u64 size;
         if (EFI_ERROR(g->query(g, i, &size, &info))) continue;
         all += " " + std::to_string(info->width) + "x" + std::to_string(info->height);
+        if (!width && g->mode->info->width > 1024) continue;
         const u64 worth = info->width == width && info->height == height ? ~0ull : static_cast<u64>(info->width) * info->height;
         if (worth > most) { most = worth; best = i; }
     }
@@ -91,10 +95,39 @@ static void best_mode(efi_graphics *g) {
     note("now " + std::to_string(g->mode->info->width) + "x" + std::to_string(g->mode->info->height));
 }
 
-bool native() {
+static const char CARDS[] = "cards.txt";
+static std::string known(const std::string &card) {
+    std::string all;
+    read_file(CARDS, all);
+    const size_t at = all.find(card + " ");
+    return at == all.npos ? "" : all.substr(at + card.size() + 1, all.find('\n', at) - at - card.size() - 1);
+}
+static void remember(const std::string &card, const std::string &what) {
+    std::string all, old = known(card);
+    read_file(CARDS, all);
+    if (!old.empty()) all.erase(all.find(card + " "), card.size() + old.size() + 2);
+    write_file(CARDS, all + card + " " + what + "\n");
+}
+static std::string hex(u32 x) {
+    std::string s;
+    for (int i = 12; i >= 0; i -= 4) s += "0123456789abcdef"[x >> i & 15];
+    return s;
+}
+
+// `always`: even if the firmware offers more than the old way would. For tests.
+bool native(bool always) {
     static const efi_guid pci = PCI_GUID, graphics = GRAPHICS_GUID;
     efi_boot_services *b = firmware->boot;
     diary.clear();
+    efi_graphics *now;
+    if (!always && !EFI_ERROR(b->locate_protocol(&graphics, nullptr, reinterpret_cast<void **>(&now))))
+        for (u32 i = 0; i < now->mode->modes; ++i) {
+            efi_graphics_info *info;
+            u64 size;
+            if (EFI_ERROR(now->query(now, i, &size, &info)) || info->width <= 1024) continue;
+            best_mode(now);                         // the firmware does well by itself
+            return true;
+        }
     efi_handle *cards;
     u64 n = 0;
     if (EFI_ERROR(b->locate_handles(2, &pci, nullptr, &n, &cards))) return false;
@@ -106,7 +139,10 @@ bool native() {
         bool packed;
         if (EFI_ERROR(b->handle_protocol(cards[i], &pci, reinterpret_cast<void **>(&p)))
             || EFI_ERROR(p->read_config(p, AS_32, 0, 3, id)) || id[2] >> 24 != 3 || !find_driver(p, from, size, packed)) continue;
-        note("a card with a driver for UEFI, " + std::to_string(size) + " bytes");
+        const std::string card = hex(id[0]) + ":" + hex(id[0] >> 16), past = known(card);
+        note("card " + card + " with a driver for UEFI, " + std::to_string(size) + " bytes, known as: " + past);
+        if (past == "failed") continue;
+        remember(card, "failed");                   // until the contrary is seen
         efi_handle driver = nullptr;
         if (!wake(cards[i], from, size, packed, image_handle, driver)) return false;
         note("taking the card from the firmware");
@@ -123,6 +159,8 @@ bool native() {
         best_mode(g);
         own_screen = g;
 
+        if (past == "good") { remember(card, past); return true; }
+
         Terminal t;
         t.open();
         t.print(t.rows() / 2 - 1, 4, L"The card is driven by its own driver, "
@@ -135,6 +173,7 @@ bool native() {
             firmware->runtime->reset(RESET_COLD, 0, 0, nullptr);
         }
         note("seen");
+        remember(card, "good");
         return true;
     }
     note("no card with a driver for UEFI");

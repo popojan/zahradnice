@@ -108,4 +108,10 @@ In case it does not: every step is written to `native.txt` before it is taken, a
 
 QEMU's disk made of a folder (`fat:rw:`) loses files that are written again and again. On a real image all is well.
 
-**Next.** `make -C boot native` on the Gigabyte, and its mouse. Then sound.
+**It works.** The driver of the RTX 4070 (86 kB packed, 164 kB unpacked) started at the first attempt, took the card, and offered 14 modes, 2560x1440 first of all. Zahradnice in the full resolution of the monitor, squares square, on a board of 2011 whose firmware does not go beyond 1024x768, and without touching its setup.
+
+The mouse works, too. A gaming one is fast, a count being a pixel; its own switch of resolution helps. The wheel has not been tried.
+
+**By itself.** The stick may go to other PCs, so now this happens only where the firmware offers no more than 1024x768, and `cards.txt` remembers each card: asked about once if good, never tried again if not. Elsewhere the mode the monitor prefers is set, and the card left to the firmware.
+
+**Next.** The wheel, an ordinary mouse, other PCs. Then sound.

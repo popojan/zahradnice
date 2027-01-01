@@ -2,7 +2,6 @@
 # make -C boot run    boots it in QEMU (run-text: in this terminal, leave with Ctrl-a x)
 # make -C boot test   the engine without a system against the one on Linux
 # make -C boot probe  the same as plain, and it begins with a report to probe-*.txt
-# make -C boot native the same, with the graphics card driven by its own driver
 # make -C boot hello  what the firmware has to offer, in the place of zahradnice
 QEMU ?= qemu-system-x86_64
 OVMF ?= /usr/share/edk2/ovmf
@@ -72,11 +71,7 @@ files:
 
 # The report goes to the stick, then the menu starts.
 probe: all
-	printf 'probe\nprograms/index.cfg\n' > build/esp/boot.args
-
-# The picture by the card's own driver, if it has one.
-native: all
-	printf 'native\nprograms/index.cfg\n' > build/esp/boot.args
+	printf 'probe\nnative\nprograms/index.cfg\n' > build/esp/boot.args
 
 hello: build/hello.efi files
 	@mkdir -p $(dir $(BOOT))
@@ -104,5 +99,5 @@ test: build/headless.efi
 clean:
 	rm -rf build
 
-.PHONY: all files hello probe native run run-text test clean
+.PHONY: all files hello probe run run-text test clean
 .DELETE_ON_ERROR:
