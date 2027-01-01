@@ -934,7 +934,8 @@ int main(int argc, char *argv[]) {
     auto show_source = [&](const std::string& path, const std::string& reader) {
         std::string text;
         Grammar2D r;
-        if (!read_file(zg::changed(path), text)) { tell("no " + path); return false; }
+        // One of our own that is not there yet is an empty page.
+        if (!read_file(zg::changed(path), text) && zg::change_of(path) != path) { tell("no " + path); return false; }
         if (!r.loadFromFile(reader)) { tell("no " + reader); return false; }
         const auto needs = zg::needs(text), has = r.world(eff_row, eff_col);
         if (needs.first > has.first || needs.second > has.second) { tell("too large for its #world: " + path); return false; }
@@ -972,10 +973,15 @@ int main(int argc, char *argv[]) {
             if (config == initial_config) cfg.param_overrides = param_overrides;
             if (callers.count(config)) cfg.param_overrides["caller"] = zg::path_from(config, callers[config]);
             if (cfg.loadFromFile(config) == false) {
-                // Spoilt by its own author: back to the source.
-                if (zg::changed(config) != config && config != EDITOR && show_source(config, EDITOR)) {
-                    tell(cfg.load_error.empty() ? "cannot be read" : cfg.load_error);
+                // Spoilt by its own author, or not begun: to the source.
+                struct stat there;
+                const bool begun = stat(zg::changed(config).c_str(), &there) == 0;
+                if (config != EDITOR && (zg::changed(config) != config || (zg::change_of(config) == config && callers.count(config)))
+                    && show_source(config, EDITOR)) {
+                    tell(!begun ? "a new program" : cfg.load_error.empty() ? "cannot be read" : cfg.load_error);
                     resuming = false;
+                    was_running = true;
+                    callers[EDITOR] = config;
                     config = EDITOR;
                     continue;
                 }
@@ -1297,7 +1303,14 @@ int main(int argc, char *argv[]) {
                                 resuming = true;
                                 break;
                             } else {
-                                tell("no such world: " + path);
+                                // No world was put aside: it begins. Nor a program: back to who wanted it.
+                                const std::string program = path.substr(0, path.size() - 5);
+                                struct stat there;
+                                const bool begun = stat(zg::changed(program).c_str(), &there) == 0;
+                                if (!begun && !callers.count(program)) { tell("no such world: " + path); continue; }
+                                config = begun ? program : callers[program];
+                                clear = true;
+                                break;
                             }
                         } else if (const std::string to = zg::leave_for(action, config, initial_config);
                                    !to.empty()) {

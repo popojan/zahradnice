@@ -13,7 +13,8 @@ import os
 MENUS = {                               # file: title, what `q` does, (label, path)...
     'index.cfg': ('MENU', None, [
         ('Games', 'games'), ('Places', 'places'), ('Living', 'living'),
-        ('Mathematics', 'math'), ('Demos', '../demos'), ('Sherlock Holmes', '../demos/story/dancing.cfg')]),
+        ('Mathematics', 'math'), ('Demos', '../demos'), ('Sherlock Holmes', '../demos/story/dancing.cfg'),
+        ('My programs', 'mine.cfg')]),
     'games/index.cfg': ('GAMES', '../index.cfg', [
         ('Snake', 'snake'), ('Tetris', 'tetris'), ('Sokoban', 'sokoban'), ('Mines', 'mines.cfg'),
         ('High Noon', 'highnoon.cfg'), ('Maze for Two', 'maze.cfg'), ('Plosinovka', 'plosinovka.cfg')]),

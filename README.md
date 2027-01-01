@@ -11,6 +11,8 @@ fun with type-0 grammars (or something like that)
 * SDL2_mixer
 * zlib
 
+Or nothing at all: see [without an operating system](#without-an-operating-system).
+
 ## Build and run
 
 ```sh
@@ -24,10 +26,58 @@ In a menu: `w`/`s` choose, `e` runs, `q` goes back one level (and quits at
 the top). A menu re-opens on the entry you left through. `SPACE` pauses
 where a program wires it, `F12` writes a screenshot, `ESC` always exits.
 
+`F4` shows the source of whatever is running. Change it, `F5`, and the same
+world goes on under the new rules. The editor is a zahradnice program, too
+(`programs/edit.cfg`), and can change itself. Changes are kept in `changes/`,
+apart from the originals; delete it, and all is as it was. Programs of your own
+begin under *My programs* in the menu. More in
+[GRAMMAR.md](GRAMMAR.md#changing-programs).
+
+## Without an operating system
+
+![flowers, with no operating system under it (in QEMU)](res/os.png)
+
+Zahradnice also starts from a USB stick, by itself, with no Linux or Windows
+under it: one file of 400 kB and the programs beside it, 4 MB with a font for all
+of Unicode's first plane. Picture in the full resolution of the monitor, keys,
+mouse, sound, and every program can be changed and saved on the spot.
+
+**What it needs:** a PC with 64-bit UEFI, about 2012 or newer, and Secure Boot
+off. Not a Mac with an Apple chip, nor a phone. It has run on one real PC so far,
+of 2011, and in QEMU; reports from others are welcome.
+
+**To make a stick**, either
+
+* copy the content of `boot/build/esp` (`make -C boot`) to one with a FAT32 file
+  system, keeping what is on it; or
+* write the image `zahradnice-os.img.gz` (`make -C boot image`) to one. **This
+  erases the whole stick.** With a program such as balenaEtcher, or on Linux, after
+  a good look at `lsblk` for the right name in place of `sdX`:
+
+  ```sh
+  gzip -dc release/zahradnice-os.img.gz | sudo dd of=/dev/sdX bs=4M conv=fsync
+  ```
+
+Then start the PC from it: a key such as `F12`, `F11` or `F8` shows the boot
+menu, and the stick is there as `UEFI: ...`. Nothing is written but to the stick.
+`q` in the top menu, or `ESC`, leaves, and the PC starts as usual.
+
+If its disk is encrypted with BitLocker, have the recovery key at hand before you
+change anything about Secure Boot.
+
+| There | |
+|---|---|
+| `Ctrl-K` | Czech keyboard and back |
+| `Ctrl-U` and a code | any character: `2588` is a full block |
+| `F12` | a screenshot, to the stick |
+
+How it works, and how it came about: [boot/README.md](boot/README.md), and its
+[journal](boot/JOURNAL.md).
+
 ## Programs
 
 Access programs through the main menu (`programs/index.cfg`: games, places, living
-worlds, mathematics, a story) or run directly:
+worlds, mathematics, a story, your own) or run directly:
 
 * **flowers** (`programs/places/flowers.cfg`)
   * original intention

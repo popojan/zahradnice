@@ -170,3 +170,9 @@ How large, a program says itself: `#world 300 60`, in tiles of `#grid`, so that 
 Flowers, 302 lines, was opened in the OS, changed in line 221, and the same garden went on with the same flowers.
 
 Characters no keyboard has: Ctrl-U and the code, `2588` for a full block. It is in the keyboard of `boot/`, for a terminal on Linux has its own way (Ctrl-Shift-U in kitty).
+
+**Beginning one's own.** What is not there yet opens as an empty page: that is all the engine had to learn. *My programs*, `programs/mine.cfg`, leads to `user/1.cfg` to `9.cfg`, with their names as plain text to be written over, and `F2` puts a small program to begin with. Ctrl-K is a Czech keyboard, for about 1 kB, with dead keys.
+
+**A stick in a file.** `make -C boot image`: 64 MB with one partition, 1.4 MB packed. It starts in QEMU from a USB disk; on a real PC only the copied stick has been tried.
+
+**Next, an adventure:** the same on a microcontroller, a board that wakes up in the garden.

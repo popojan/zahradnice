@@ -243,6 +243,28 @@ static void tell_mouse(Terminal &t, bool drag, std::vector<size_t> &touched) {
     }
 }
 
+// The firmware knows an American keyboard only. Ctrl-K turns it into a Czech one
+// (QWERTZ) and back: rules are written with the signs of the one, comments with the
+// letters of the other. What a key means there, by what it means here:
+static bool czech;
+static wchar_t dead;                                // an accent waiting for its letter
+static wchar_t in_czech(wchar_t c) {
+    static const wchar_t here[]  = L"`1234567890-=[];'/yz~!@#$%^&*()_+{}:\"<>?YZ";
+    static const wchar_t there[] = L";+ěščřžýáíé=´ú)ů§-zy°1234567890%ˇ/(\"!?:_ZY";
+    static const wchar_t plain[]  = L"aeiouyAEIOUYcdenrstzCDENRSTZ";
+    static const wchar_t marked[] = L"áéíóúýÁÉÍÓÚÝčďěňřšťžČĎĚŇŘŠŤŽ";
+    for (int i = 0; here[i]; ++i) if (here[i] == c) { c = there[i]; break; }
+    if (!dead) {
+        if (c != L'´' && c != L'ˇ') return c;
+        dead = c;
+        return 0;
+    }
+    const int from = dead == L'´' ? 0 : 12, to = dead == L'´' ? 12 : 28;
+    dead = 0;
+    for (int i = from; i < to; ++i) if (plain[i] == c) return marked[i];
+    return c;
+}
+
 // Ctrl-U and up to four hexadecimal digits are the character of that code. They
 // are told at the top right, over what is there, and are no keys to anybody else.
 wchar_t Terminal::ask_code() {
@@ -294,6 +316,17 @@ int Terminal::key(int ms) {
     }
     if (k.ch == 21) {
         const wchar_t c = ask_code();
+        return c ? typed(c) : NONE;
+    }
+    if (k.ch == 11) {
+        czech = !czech;
+        dead = 0;
+        print(0, cols_ - 4, czech ? L" CZ " : L" US ");
+        show();
+        return NONE;
+    }
+    if (k.ch >= L' ' && czech) {
+        const wchar_t c = in_czech(k.ch);
         return c ? typed(c) : NONE;
     }
     if (k.ch) return k.ch == '\r' ? ENTER : k.ch == 8 ? BACKSPACE : typed(k.ch);

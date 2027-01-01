@@ -1,5 +1,6 @@
 # make -C boot        builds build/esp, which is what belongs on the stick
 # make -C boot run    boots it in QEMU (run-text: in this terminal, leave with Ctrl-a x)
+# make -C boot image  the stick as a file to be written to one, release/zahradnice-os.img.gz
 # make -C boot test   the engine without a system against the one on Linux
 # make -C boot probe  the same as plain, and it begins with a report to probe-*.txt
 # make -C boot hello  what the firmware has to offer, in the place of zahradnice
@@ -70,10 +71,22 @@ build/font.bin: font.py build/unifont.hex
 files: build/font.bin
 	@mkdir -p build/esp
 	cp build/font.bin build/esp/
+	@cd .. && git ls-files -o --exclude-standard -- 'programs/*.cfg' 'demos/*.cfg' | sed 's/^/NOT ON THE STICK, unknown to git: /'
 	cd .. && git ls-files -z -- 'programs/*.cfg' 'demos/*.cfg' 'experiments/*.cfg' | \
 		grep -zv archived | xargs -0 cp --parents -t boot/build/esp
 	cp -r stick/. build/esp/
 	@rm -f build/esp/boot.args
+
+# A whole stick in a file: one partition that is the stick above.
+IMAGE = ../release/zahradnice-os.img
+image: all
+	@mkdir -p ../release
+	rm -f $(IMAGE) $(IMAGE).gz
+	truncate -s 64M $(IMAGE)
+	echo 'start=2048, type=ef, bootable' | sfdisk -q $(IMAGE)
+	mformat -i $(IMAGE)@@1M -F -v ZAHRADNICE -T 129024 -h 255 -s 63 ::
+	mcopy -s -Q -i $(IMAGE)@@1M build/esp/* ::/
+	gzip -9 $(IMAGE)
 
 # The report goes to the stick, then the menu starts.
 probe: all
@@ -106,5 +119,5 @@ test: build/headless.efi
 clean:
 	rm -rf build
 
-.PHONY: all files hello probe run run-text test clean
+.PHONY: all image files hello probe run run-text test clean
 .DELETE_ON_ERROR:

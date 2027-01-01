@@ -13,7 +13,7 @@ import time
 
 from ptyharness import REPO, F12, Child
 
-F4, F5, F8, F10 = b'\x1bOS', b'\x1b[15~', b'\x1b[19~', b'\x1b[21~'
+F2, F4, F5, F8, F10 = b'\x1bOQ', b'\x1bOS', b'\x1b[15~', b'\x1b[19~', b'\x1b[21~'
 PGDN = b'\x1b[6~'
 UP, DOWN, RIGHT, LEFT = b'\x1b[A', b'\x1b[B', b'\x1b[C', b'\x1b[D'
 HOME, DEL, BACK, ENTER = b'\x1b[H', b'\x1b[3~', b'\x7f', b'\r'
@@ -197,6 +197,47 @@ def large(binary):
     d.done()
 
 
+def beginning(binary):
+    d = Desk(binary, args=['programs/mine.cfg', '--seed', '1'])
+    for name in ('mine', 'new'):
+        shutil.copy(f'{REPO}/programs/{name}.cfg', d.dir + '/programs/')
+    d.run.stop()
+    d.run = Child(os.path.abspath(binary), ['programs/mine.cfg', '--seed', '1'], cwd=d.dir, rows=52, cols=100)
+    time.sleep(.5)
+    d.type(b'3')
+    s = d.screen()
+    check('a-new-one-is-an-empty-page', s[1].rstrip() == '▮' and 'user/3.cfg' in s[0], s[:3])
+    d.type(F10)
+    time.sleep(.2)
+    s = d.screen()
+    check('leaving-it-leads-back', 'P R O G R A M S' in s[1] and not os.path.exists(d.dir + '/user/3.cfg'), s[:3])
+    d.type(b'3', F2)
+    check('F2-gives-a-start', d.screen()[2].startswith('#help My program'), d.screen()[:3])
+    d.type(F5)
+    time.sleep(.6)
+    s = d.screen()
+    check('and-it-runs', (d.file('user/3.cfg') or '').startswith('#! {help}') and any('···' in r for r in s), s[0])
+    d.type(b'q')
+    time.sleep(.2)
+    check('q-leads-back', 'P R O G R A M S' in d.screen()[1])
+    d.type(b'3', F4, DOWN, *[RIGHT] * 6, b'{NO}', F5)
+    time.sleep(.3)
+    s = d.screen()
+    check('own-mistake-leads-to-the-source', 'undeclared' in s[0] and s[1].startswith('▮! {help}'), s[:3])
+    d.type(DOWN, *[RIGHT] * 6, b'Mine', F5)
+    time.sleep(.5)
+    s = d.screen()
+    check('mended-and-running', s[0].startswith(' Mine') and any('·' in r for r in s), s[:2])
+    d.type(b'q')
+    time.sleep(.2)
+    d.type(F4, *[PGDN] * 3, UP, *[DOWN] * 0)
+    row = next(i for i, l in enumerate(open(d.dir + '/programs/mine.cfg', encoding='utf8').read().split('\n'), 1) if l == ' 3  ...')
+    d.type(*[DOWN] * (row - 30), *[RIGHT] * 4, b'walker', F5)
+    time.sleep(.3)
+    check('named-in-the-menu', ' 3  walker' in '\n'.join(d.screen()) or ' 3  walker' in (d.file('changes/programs/mine.cfg') or ''), d.file('changes/programs/mine.cfg'))
+    d.done()
+
+
 def itself(binary):
     d = Desk(binary, a=GROW)
     d.type(F4, F4)
@@ -217,7 +258,7 @@ def itself(binary):
 
 if __name__ == '__main__':
     binary = sys.argv[1] if len(sys.argv) > 1 else './zahradnice'
-    for part in (changing, keys, mistakes, large, itself):
+    for part in (changing, keys, mistakes, large, beginning, itself):
         part(binary)
     print('edit:', 'all passed' if not failed else f'{failed} failed')
     sys.exit(failed > 0)

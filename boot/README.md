@@ -12,11 +12,11 @@ One file on a USB stick, started by the firmware of the PC: the menu is the shel
 | 0, done | `hello.efi`: print, read a key, list files | firmware, EFI partition, Secure Boot switch | runs in QEMU and on a real PC |
 | 1, done | screen apart from the terminal, own font, glibc's `random()` | what an OS gives a program | tests pass, traces unchanged |
 | 2, done | the engine in UEFI, no display | memory, C++ without libc | same seed, same trace as on Linux |
-| **3** | framebuffer, keys, timer: done in QEMU | graphics, events, clocks | menu and Snake playable from the stick |
-| 4 | editor, glyph picker, saving to `user/` | FAT, safe writes | a program written there survives a reboot |
-| 5 | tone synthesiser, HD Audio driver | PCI, DMA, a driver | Snake clicks on a real laptop |
+| 3, done | framebuffer, keys, timer, mouse | graphics, events, clocks | menu and Snake playable from the stick |
+| 4, done | changing programs, saving to `changes/` and `user/`; the editor is a program | FAT, safe writes | a program written there survives a reboot |
+| 5, done | tone synthesiser, HD Audio driver | PCI, DMA, a driver | Snake clicks on a real laptop |
 | 6 | signing with an own key | chain of trust | boots with Secure Boot on |
-| 7 | changing the rules of a running program | | rules change, the screen lives on |
+| 7, done | changing the rules of a running program | | rules change, the screen lives on |
 
 The engine is shared with `src/`, not rewritten: equal traces are the test. An edition for the 386 and its BIOS would be a rewrite, and a repository of its own.
 
@@ -27,6 +27,7 @@ sudo dnf install clang lld mtools qemu-system-x86-core qemu-ui-gtk
 make -C boot            # build/esp: what belongs on the stick
 make -C boot run        # in a window
 make -C boot test       # traces and screens against those of Linux
+make -C boot image      # the stick as a file to be written to one
 make -C boot probe      # the same, and it begins with a report to probe-*.txt
 make -C boot hello      # what the firmware has to offer, in the place of zahradnice
 ```

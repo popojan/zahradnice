@@ -619,7 +619,7 @@ A picture does not know whether its program has changed since. One from an older
 
 **F4** puts the world aside and shows the source of its program to `programs/edit.cfg`, which is a program like any other, and can be changed by itself. There, a key overwrites; **F5** saves the source and goes on with the same world under the new rules; **F10** goes on without saving; **F8** shows the source as last saved. A source that cannot be read leads back to the editor.
 
-- What is changed is saved under `changes/`, at the same path, and read in place of the original, by `#include` as well. Deleting `changes/` brings the originals back. Programs of your own belong into `user/`.
+- What is changed is saved under `changes/`, at the same path, and read in place of the original, by `#include` as well. Deleting `changes/` brings the originals back. Programs of your own belong into `user/`; one that is not there yet opens as an empty page, where **F2** puts a start. `programs/mine.cfg`, *My programs* in the menu, has room for nine.
 - Only the interactive front end reads `changes/`; headless runs and tests see the originals, and ignore `save` and `load`.
 - `{caller}` is the program that was left for this one, as a path from here. It needs a default: `#parameter caller edit.cfg`.
 - The source is shown whole, in the `#world` of the editor, and the window [follows](#the-window) the cursor. Should 2000 lines not do, change the editor.
