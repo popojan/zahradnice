@@ -32,7 +32,7 @@ make -C boot probe      # the same, and it begins with a report to probe-*.txt
 make -C boot hello      # what the firmware has to offer, in the place of zahradnice
 ```
 
-The first build downloads GNU Unifont (SIL Open Font License), of which some 4600 glyphs go into the program.
+The first build downloads GNU Unifont. Some 4600 glyphs go into the program, and all of them into `font.bin`. Its license, the SIL Open Font License, asks that its text goes along: `stick/FONT-LICENSE.txt`.
 
 ## What is what
 

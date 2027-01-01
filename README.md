@@ -71,6 +71,9 @@ change anything about Secure Boot.
 | `Ctrl-U` and a code | any character: `2588` is a full block |
 | `F12` | a screenshot, to the stick |
 
+The font is [GNU Unifont](https://unifoundry.com/unifont/), under the SIL Open Font
+License, whose text is on the stick and has to go along with it.
+
 How it works, and how it came about: [boot/README.md](boot/README.md), and its
 [journal](boot/JOURNAL.md).
 
