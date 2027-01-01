@@ -27,7 +27,7 @@ the top). A menu re-opens on the entry you left through. `SPACE` pauses
 where a program wires it, `F12` writes a screenshot, `ESC` always exits.
 
 `F4` shows the source of whatever is running. Change it, `F5`, and the same
-world goes on under the new rules. The editor is a zahradnice program, too
+world goes on under the new rules; `F6`, and it starts from the beginning. The editor is a zahradnice program, too
 (`programs/edit.cfg`), and can change itself. Changes are kept in `changes/`,
 apart from the originals; delete it, and all is as it was. Programs of your own
 begin under *My programs* in the menu. More in

@@ -13,7 +13,7 @@ import time
 
 from ptyharness import REPO, F12, Child
 
-F2, F4, F5, F8, F10 = b'\x1bOQ', b'\x1bOS', b'\x1b[15~', b'\x1b[19~', b'\x1b[21~'
+F2, F4, F5, F6, F8, F10 = b'\x1bOQ', b'\x1bOS', b'\x1b[15~', b'\x1b[17~', b'\x1b[19~', b'\x1b[21~'
 PGDN = b'\x1b[6~'
 UP, DOWN, RIGHT, LEFT = b'\x1b[A', b'\x1b[B', b'\x1b[C', b'\x1b[D'
 HOME, DEL, BACK, ENTER = b'\x1b[H', b'\x1b[3~', b'\x7f', b'\r'
@@ -232,9 +232,10 @@ def beginning(binary):
     time.sleep(.2)
     d.type(F4, *[PGDN] * 3, UP, *[DOWN] * 0)
     row = next(i for i, l in enumerate(open(d.dir + '/programs/mine.cfg', encoding='utf8').read().split('\n'), 1) if l == ' 3  ...')
-    d.type(*[DOWN] * (row - 30), *[RIGHT] * 4, b'walker', F5)
-    time.sleep(.3)
-    check('named-in-the-menu', ' 3  walker' in '\n'.join(d.screen()) or ' 3  walker' in (d.file('changes/programs/mine.cfg') or ''), d.file('changes/programs/mine.cfg'))
+    d.type(*[DOWN] * (row - 30), *[RIGHT] * 4, b'walker', F6)
+    time.sleep(.4)
+    s = d.screen()
+    check('F6-starts-anew-with-the-new-name', any(r.startswith(' 3  walker') for r in s) and '▮' not in ''.join(s), s[:9])
     d.done()
 
 
@@ -252,7 +253,7 @@ def itself(binary):
     check('back-in-the-first-world', any('>' in r for r in d.screen()[1:]))
     shutil.rmtree(d.dir + '/changes')
     d.type(F4)
-    check('reset-by-deleting-changes', 'F5 run it' in d.screen()[0], d.screen()[0])
+    check('reset-by-deleting-changes', 'F5 go on' in d.screen()[0], d.screen()[0])
     d.done()
 
 
