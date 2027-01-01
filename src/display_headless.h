@@ -3,7 +3,6 @@
 #include "display.h"
 #include <vector>
 #include <string>
-#include <iosfwd>
 
 class HeadlessDisplay : public Display {
 public:
@@ -23,8 +22,8 @@ public:
     void dump_ansi(const std::string& path) const;
 
 private:
-    void write_text(std::wostream& f) const;
-    void write_ansi(std::wostream& f) const;
+    std::wstring text() const;
+    std::wstring ansi() const;
 
     int rows_ = 0;
     int cols_ = 0;

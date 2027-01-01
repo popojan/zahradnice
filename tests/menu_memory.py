@@ -3,18 +3,21 @@
 
 A `^<default><v><h>?` starting symbol says "this symbol is the caller's".
 When a program returns, the engine plants the #program key of the entry
-that launched it there instead of the default, and the menu's decode rules
-turn that key into the cursor's row. The menu holds no state of its own:
-the key rides on the call-stack frame, which is where the parent/child
-relation already lives, so it works the same at any depth.
+that leads to it there instead of the default, and the menu's decode rules
+turn that key into the cursor's row. Neither the menu nor the engine holds
+any state for it: the key is told from the two programs, at any depth.
 
-Driven through a pty because program switching only exists in the curses
-engine — the headless runner loads one program and stays in it.
+Driven through a pty to cover the curses front end as a user meets it:
+real keystrokes, real screen. Program switching
+is no longer curses-only — tests/control_actions.py checks the same
+mechanism headless, deterministically and without sleeps — so what this
+test is for now is that the interactive path agrees with it.
 
 usage: tests/menu_memory.py [path-to-zahradnice]
 """
 
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -66,8 +69,9 @@ def check(binary, label, script):
     finally:
         child.stop()
         for stale in os.listdir(cwd):
-            os.remove(os.path.join(cwd, stale))
-        os.rmdir(cwd)
+            if os.path.isfile(os.path.join(cwd, stale)):        # user/ stays
+                os.remove(os.path.join(cwd, stale))
+        shutil.rmtree(cwd)
 
 
 def main():
@@ -81,20 +85,22 @@ def main():
 
     # One level: leave the main menu into a submenu, come back to it.
     ok &= check(binary, 'menu/submenu', [
-        ('ssssssssss', 0.3, 'Primes'),  # walk down to Primes
-        ('e', 1.0, None),               # into the primes submenu
-        ('q', 1.0, 'Primes'),           # ...and back out, still on Primes
+        ('sss', 0.3, 'Mathematics'),    # walk down
+        ('e', 1.0, 'Primes'),           # into the submenu, on its own default
+        ('q', 1.0, 'Mathematics'),      # ...and back out, still there
     ])
 
-    # Two levels, same mechanism: a sieve returns into the submenu on its
-    # own entry, and the submenu then returns into the main menu on its.
-    ok &= check(binary, 'menu/depth-2', [
-        ('ssssssssss', 0.3, 'Primes'),
+    # Three levels, same mechanism: a sieve returns into the submenu on its
+    # own entry, and the submenus then return on theirs.
+    ok &= check(binary, 'menu/depth-3', [
+        ('sss', 0.3, 'Mathematics'),
+        ('e', 1.0, 'Primes'),
         ('e', 1.0, 'Eratosthenes'),     # submenu opens on its own default
         ('sssss', 0.3, 'Umeo 2015'),
         ('e', RUN_S, None),             # run Umeo
         ('q', 1.0, 'Umeo 2015'),        # back into the submenu, on Umeo
-        ('q', 1.0, 'Primes'),           # back into the main menu, on Primes
+        ('q', 1.0, 'Primes'),           # one up, on Primes
+        ('q', 1.0, 'Mathematics'),      # and into the main menu
     ])
 
     print('----')

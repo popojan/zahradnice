@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate programs/primes/06-umeo.cfg -- Umeo's eight-state real-time array.
+"""Generate programs/math/primes/06-umeo.cfg -- Umeo's eight-state real-time array.
 
     H. Umeo, K. Miyamoto, Y. Abe, "Real-Time Prime Generators Implemented on
     Small-State Cellular Automata", in A. Adamatzky (ed.), Automata,
@@ -385,7 +385,7 @@ def emit(out):
     add('#timing T 0')
     add('#control Z pause')
     add('#control C clear')
-    add('#control Q return')
+    add('#control Q return index.cfg')
     add('#color G 2,BOLD')
     add('#color M 5,BOLD')
     add('#color D 7,DIM')
@@ -468,7 +468,7 @@ def main():
     out = []
     n = emit(out)
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        '..', 'programs', 'primes', '06-umeo.cfg')
+                        '..', 'programs', 'math', 'primes', '06-umeo.cfg')
     with open(path, 'w') as fh:
         fh.write('\n'.join(out))
     print('checked %d snapshot rows x %d cells against Fig. 15.8' % (rows, cells))

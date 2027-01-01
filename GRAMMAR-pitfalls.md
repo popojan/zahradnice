@@ -76,9 +76,9 @@ Example (from `emit_signal_rise`): the `^` signal needs to stop at H **or** C. W
 
 - A render rule like `==HfH77` with body `@@@` paints H over H every f-tick — fires once per H cell in the playfield, every tick.
 - A rule whose LHS context is fully satisfied by its own RHS write — it re-creates its trigger condition.
-- A one-shot draw rule (menu, banner, splash) that **paints its own anchor character somewhere in its output**. It correctly consumes the anchor at its own cell, so it looks one-shot — but it now matches at every copy it just painted, drawing the whole picture again offset from each one. Under `#timing T 0` that is an explosion; under a paced timing it is a slow drift. `programs/primes/index.cfg` drew a menu titled `P R I M E S` from an anchor `P`.
+- A one-shot draw rule (menu, banner, splash) that **paints its own anchor character somewhere in its output**. It correctly consumes the anchor at its own cell, so it looks one-shot — but it now matches at every copy it just painted, drawing the whole picture again offset from each one. Under `#timing T 0` that is an explosion; under a paced timing it is a slow drift. `programs/math/primes/index.cfg` drew a menu titled `P R I M E S` from an anchor `P`.
 
-**Avoid.** For a draw rule, pick an anchor character the body never writes — that is why `programs/index.cfg` anchors on `Q` and `programs/sokoban/index.cfg` on `1`, neither of which appears in the menus they paint. Otherwise use **one-shot conversion**: write *lowercase* glyphs in the seed / move RHS, then have a converter rule `==hfH77` that turns lowercase into uppercase + bg=alias. Once converted, the lowercase glyph is gone and the conversion rule never refires.
+**Avoid.** For a draw rule, pick an anchor character the body never writes — that is why `programs/index.cfg` anchors on `Q` and `programs/games/sokoban/index.cfg` on `1`, neither of which appears in the menus they paint. Otherwise use **one-shot conversion**: write *lowercase* glyphs in the seed / move RHS, then have a converter rule `==hfH77` that turns lowercase into uppercase + bg=alias. Once converted, the lowercase glyph is gone and the conversion rule never refires.
 
 Diagnostic: add `{steps}` to the status line during development. Compare against a known-good reference (original tetris ≈ 2 rule applications per fall step). Anything in the dozens per step is a red flag.
 
@@ -263,7 +263,7 @@ Each gravity rule must set `back='0'` to reset memory.bg of cells the v vacates;
 
 For each non-terminal that's reliably on screen during the program (here, the four snake-head glyphs J/K/U/H), one rule with `sound=X, lhs=<NT>, trigger=x, replace=<NT>` (idempotent — replace = lhs). Pressing `x` matches one of them; the engine action fires once.
 
-**See also.** `programs/sokoban/rules.cfg` lines 3-4 + the `=XPxP` rule on line 21 for the canonical sokoban pattern.
+**See also.** `programs/games/sokoban/rules.cfg` lines 3-4 + the `=XPxP` rule on line 21 for the canonical sokoban pattern.
 
 ---
 
@@ -271,14 +271,14 @@ For each non-terminal that's reliably on screen during the program (here, the fo
 
 **Symptom 1.** A non-terminal moves across a frozen cell (e.g. tetris's `^` rising through an X+letter pile). After the non-terminal passes, the original frozen char reappears via `$` rep — but only if the engine treated the moving char as transient. If it didn't, the frozen cell is permanently overwritten and gravity / restore breaks.
 
-**Symptom 2 (less obvious).** A `$` memory-restore writes the *correct* char to screen and memory, but the cell silently fails to be eligible for any later rule whose lhs is that char. (E.g. `==XTv...` never fires on cells that the `^`-walk previously traversed, even though they display as X.) This was a separate engine bug — `apply_impl` was writing `rep` (`$`) to the `x` map instead of the resolved char `d.c`. Fixed in 2026-05-06; pair with the symmetric memory.c semantics below.
+**Symptom 2 (less obvious).** A `$` memory-restore writes the *correct* char to screen and memory, but the cell silently fails to be eligible for any later rule whose lhs is that char. (E.g. `==XTv...` never fires on cells that the `^`-walk previously traversed, even though they display as X.) This was a separate engine bug — `apply_impl` was writing `rep` (`$`) to a second list of symbols instead of the resolved char `d.c`. That list is gone. Fixed in 2026-05-06; pair with the symmetric memory.c semantics below.
 
 **Engine semantics (post-2026-05-06).**
 
 - Every non-empty body write updates `memory[r,c]` to the full struct `{c, fore, back, fore_attrs, back_attrs}` of the written cell. This is the **default**.
 - Chars listed in `#transient <chars>` are exceptions: writes of those chars only update `memory[r,c].back` (for transparent-overlay support); `memory[r,c].c` and other fields are preserved.
 - `$` rep reads `memory[r,c]` and writes the saved struct verbatim. With sticky memory, `$` always restores the most recent terminal write at that cell.
-- The `x` map (engine's NT scheduler) is kept in sync with `screen_chars` and `memory.c`; rules whose lhs matches the resolved char will see the cell.
+- Rules find their anchors on the screen itself; rules whose lhs matches the resolved char will see the cell.
 
 **When to declare `#transient`.**
 
@@ -293,9 +293,9 @@ For each non-terminal that's reliably on screen during the program (here, the fo
 
 **Concrete worked example (tetris).**
 
-`programs/tetris/index.cfg` declares `#transient ^v`. Frozen cells are stored as X+letter pairs. The `^` rise rule (`==^T$78-`) moves `^` upward through a column of X cells; each step:
+`programs/games/tetris/index.cfg` declares `#transient ^v`. Frozen cells are stored as X+letter pairs. The `^` rise rule (`==^T$78-`) moves `^` upward through a column of X cells; each step:
 1. Writes `^` at the new position (transient → memory unchanged).
-2. Writes `$` rep at the old position → engine reads memory, restores X with the original colour. Both `screen_chars` and `x` map agree the cell is X.
+2. Writes `$` rep at the old position → engine reads memory, restores X with the original colour. The cell is X again.
 
 If `^` were *not* transient, step 1 would overwrite the X in memory; step 2's `$` restore would then read whatever was last terminally written (often a piece glyph or empty), and the column would corrupt.
 
@@ -395,6 +395,11 @@ control their rate by cadence — `#timing` interval interactively, input
 composition headless (the drive-in-quiescence pattern: `TT…TlTT…`). Weights
 tune *relative* rates among co-applicable rules only.
 
+**On purpose** it is the way to say *only if nothing else applies*: give the rule
+weight `1e-9` and the same trigger as its competitors. A snake's tail is where the
+running token finds no more body, its death is where no step applies; neither
+needs a rule that lists what is absent.
+
 ---
 
 ## 23. Multi-glyph sprites: every rule needs an anchor-disambiguating body cell
@@ -410,9 +415,7 @@ chosen copy.
 
 **Avoid.** Give every rule anchored on a repeated glyph a body cell that
 only matches from the intended copy (e.g. `>` at (1,0) pins the top
-bracket). Audit *all* rules on that lhs, including passive ones — two
-anchorings with disjoint footprints can even co-fire in one multithreaded
-batch (a tax rule double-charged this way).
+bracket). Audit *all* rules on that lhs, including passive ones.
 
 ---
 
@@ -478,7 +481,7 @@ its anchor character to be on screen *at the moment the key is pressed*. Two
 ways to get this wrong:
 
 - **Anchoring on a head.** A machine's head is in exactly one of its states at a
-  time. `programs/primes/04-packed.cfg` listed only `>` and `<` while its head
+  time. `programs/math/primes/04-packed.cfg` listed only `>` and `<` while its head
   also passes through `{ } ? , A ) " Y ; ' _ | ] ^` — measured, `q` reached it at
   **7 of 41** sampled moments.
 - **Anchoring on something the program can consume.** An absorbing state may
@@ -488,8 +491,8 @@ ways to get this wrong:
 
 **Avoid.** Anchor on the seeded scenery (a margin, a wall, a row header, the
 origin column) — something the rules never overwrite. Where the field itself can
-empty out, note that a cell erased with `~` is still in the `x` map as a space,
-so `=q q~` with a bare `@@@` body covers the absorbing state.
+empty out, seed a mark in a corner for the key: a blank is never an anchor, and an
+erased cell is as blank as one never written (`zahradnice-check lint` reports it).
 
 Check it rather than reasoning about it — dump the screen at many step counts and
 intersect the character sets; what survives every sample is what is safe to
@@ -497,9 +500,31 @@ anchor on:
 
 ```sh
 for k in 5 40 400 4000 30000; do
-  ./zahradnice-headless prog.cfg --threads 1 --max-steps $k --input @ticks \
+  ./zahradnice-headless prog.cfg --max-steps $k --input @ticks \
     | tail -n +2 | fold -w1 | sort -u
 done   # then intersect
 ```
 
 (Both cases found while wiring the primes and evolution submenus, 2026-08-26.)
+
+---
+
+## 27. A transient sprite with a solid background stains what it passes
+
+**Symptom.** `$` gives the character back, but the cell keeps the sprite's
+background: a coloured trail, or single stained cells where a sprite started.
+
+**Cause.** `#transient` protects the character in local memory, not the
+background, which every write stores (entry 18). `$` then restores the stain.
+
+**Avoid.** Write the sprite with background `8`. Two rules differing in one digit:
+
+```
+#transient S
+^Sll
+
+==ST$13~S      leaves a yellow trail; ==ST$18~S leaves none
+@&@@&
+```
+
+Look at colours, not only characters, when testing: `--dump-screen -.ansi`.

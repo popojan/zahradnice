@@ -9,10 +9,8 @@ Companion documents: `GRAMMAR-pitfalls.md` (engine quirks that bite in practice)
 1. **Load a program**, recursively processing `#include` directives as text substitution. The assembled text is parsed line by line.
 2. **Acquire a trigger**: either a user keypress, or a timing event (when a `#timing` interval has elapsed since last firing), or `0` (no event) when nothing is pending.
 3. **Find applicable rules** whose trigger key matches and whose LHS context matches the screen state at some position.
-4. **Sample one or more rules** (cumulative-weight random selection):
-   - Normally exactly one rule per event.
-   - Only for an *immediate* timing trigger (`#timing <c> 0`) under `#threads >1`: up to N rules whose footprints do not overlap. See [Multi-rule execution](#multi-rule-execution).
-5. **Apply** the chosen rule(s): write replacement cells, update score, queue sounds, fire engine actions, or trigger program switches.
+4. **Sample one rule** (cumulative-weight random selection): exactly one per event.
+5. **Apply** it: write replacement cells, update score, queue sounds, fire engine actions, or trigger program switches.
 6. **Repeat** from step 2.
 
 Screen row 0 is reserved for the status line. Rule rows are 1..N-1.
@@ -37,6 +35,22 @@ Each line of the assembled text is classified by its first character:
 > **Conversely**, any non-`=` line that *follows* a rule header is swallowed into that rule's body — including `^` seed lines and `#`-less text. Put every `^` initial symbol and every directive **before the first rule header**.
 
 A line that begins with `#<keyword>` where the keyword is unknown is silently ignored. To comment out a keyword, prefix with a space (`# #timing B 500`) or `# `.
+
+> **A comment is a whole line.** There is no trailing-comment syntax: `#`
+> means "comment" only in column 0, and a directive's argument runs to the end
+> of its line, whitespace included. `#parameter TICK 8   # ms per step` sets
+> `TICK` to `8   # ms per step`, and `#include core.cfg  # shared` looks for a
+> file whose name ends in `# shared`. Some of that survives by luck — the
+> integer parsers stop at the first non-digit, so a poisoned `#parameter` used
+> as a weight still works — and some does not: `#color B 2,BOLD  # laden`
+> compares the attribute as `BOLD  # laden`, keeps the colour and silently
+> drops the bold. Put commentary on its own line above.
+>
+> Positional lines (`^` seeds, `=` rule headers) read a fixed number of
+> characters and ignore the rest, so trailing text there is harmless — but a
+> rule header's score/weight tail *is* read, from column 10 on. Keeping the
+> one rule (comments are whole lines) is simpler than remembering which lines
+> forgive you.
 
 ### Encoding
 
@@ -80,15 +94,23 @@ First-wins is what lets a short wrapper stand in for a whole variant, so one pro
 
 ```
 #! Forest fire (calm)  pop={score} steps={steps}
-#parameter SPROUT 10      # this file decides ...
-#include forest-core.cfg  # ... and the included file's #parameter is the default
+# this file decides ...
+#parameter SPROUT 10
+# ... and the included file's #parameter is the default
+#include forest-core.cfg
 ```
+
+(Both comments have to sit on their own lines: as a trailing comment the
+first would make `SPROUT` the string `10      # this file decides ...`, and
+the second would send the include looking for a file whose name ends in
+`# ... and the included file's #parameter is the default`.)
 
 The wrapper is a normal program: it has its own `#!` caption, runs standalone, and a menu reaches it with the ordinary `#program <char> calm.cfg`. With last-wins the included default would clobber its caller, and no value could be set before an `#include` line that depends on it.
 
-**Where substitution happens** — only two places:
+**Where substitution happens** — only three places:
 
-- a directive's arguments (`#timing`, `#threads`, `#include`, …);
+- a directive's arguments (`#timing`, `#include`, …);
+- a starting symbol, `^{NAME}ur`;
 - a rule header's score/weight tail, i.e. from column 10 on.
 
 **Where it deliberately does not** — rule bodies, the single-character header fields (LHS, trigger, replacement, colours, context), the `#!` status template (whose `{steps}`/`{score}` share the syntax), and plain comments. Body geometry is positional: a variable-width value would shift columns. Braces in those places are left verbatim.
@@ -115,16 +137,14 @@ All directives use the form `#<keyword> <args>` (no space between `#` and keywor
 | Variable | Meaning |
 |---|---|
 | `{score}` | Cumulative score (preserved across program switches). |
-| `{steps}` | Applied rules, cumulative across program switches. A step that applied several rules in parallel counts each of them, so the total does not move with the thread count — which is what makes it the comparable measure. Same number as the trace's step column and `--max-steps`. |
-| `{batches}` | Steps proper: one per trigger event that applied anything, whatever the batch size. Same number as the trace's `batch` column. Equal to `{steps}` at `#threads 1`; above it, `{steps}`/`{batches}` is the mean batch size, and `{parallel}` says how often a step batched at all. |
+| `{steps}` | Applied rules, cumulative across program switches. Same number as the trace's `step` column. |
 | `{moves}` | Steps triggered by user input only (excludes timing events and ineffective keypresses). |
-| `{parallel}` | Parallel-execution percentage as e.g. `42%`; empty if no threading stats have accumulated. |
 | `{help}` | Current program's `#help` text. |
 
 If no program has declared a template, the default is:
 
 ```
-Score: {score} Steps: {steps} {parallel} {help}
+Score: {score} Steps: {steps} {help}
 ```
 
 **Inheritance.** The active template is a single global, not a stack: whenever a program with a non-empty `#!` is loaded it becomes the template for every subsequently loaded program that does not declare its own — including programs returned to via the call stack. `#help` is the opposite: it is re-read on every program load, so it is always local to the running program (and becomes empty if the program declares none).
@@ -139,19 +159,68 @@ Template content is rendered left-aligned. The most recently applied rule's head
 
 ### Timing
 
-`#timing <char> <interval-ms>` — declares `<char>` as a timing trigger that fires every `<interval-ms>` milliseconds when no user input is pending. Multiple timings are allowed. `<interval-ms>` of `0` means "fire whenever no other event is pending" (immediate timing).
+`#timing <char> <interval-ms>` — declares `<char>` as a timing trigger that fires every `<interval-ms>` milliseconds when no user input is pending. Multiple timings are allowed. It may be a fraction. `<interval-ms>` of `0` means "fire whenever no other event is pending" (immediate timing).
 
-At most one timing fires per main-loop iteration. Overdue interval-based timings are checked first; only if none is overdue does an immediate timing fire. Within each of those two groups the order is **unspecified** (the timing table is a hash map, not declaration-ordered) — do not declare two interval timings that can come due simultaneously and expect a particular one to win.
+At most one timing fires per main-loop iteration. Overdue interval-based timings are checked first; only if none is overdue does an immediate timing fire. Among overdue interval timings the one due earliest fires (the longer interval on a tie), so a fast clock cannot starve a slow one. Ticks missed while the engine was busy are caught up over the last 50 ms; older ones are dropped, so a pause releases no burst. Among several *immediate* timings the order is unspecified.
+
+`0` means as fast as the engine goes, which depends on the machine, the screen and the engine version. If an immediate timing never runs out of work *and* the program cares how much of it happens per tick of another clock, give it an interval instead (`1` is up to 1000 rules a second, `0.05` up to 20000). An immediate timing that settles between ticks — the usual case — needs nothing.
 
 An immediate timing stops firing once it has applied nothing: whether a rule matches depends only on the screen, so the same trigger against the same screen would fail again. The engine sleeps instead — until a keypress or the next interval timing, either of which can change the screen and re-arms the immediate trigger. A program of nothing but `#timing T 0` that runs out of applicable rules therefore costs no CPU, and resumes the moment a key arrives. Nothing observable changes for a program that always has work.
 
+### Frames
+
+Steps and drawing are separate. A change waits up to 16 ms before it reaches the terminal, and is drawn at once if the engine is about to go idle for longer than that. There is no "swap" rule and nothing to declare: a burst of immediate (`0`) steps that settles within a frame is seen only settled, while one that runs longer is shown as it goes, about 60 times a second.
+
+### Mouse
+
+`#mouse <event> <char>` — makes a mouse event fire `<char>` as a trigger *at the pointer*. Events: `left`, `middle`, `right` (presses), `drag` and `rightdrag` (moving with that button held), `wheelup`, `wheeldown`.
+
+A key asks for one matching rule anywhere; a mouse event asks for one matching rule **here**: the same rules, weights and single random draw, but only anchors inside the `#grid` tile under the pointer take part. If none matches, nothing happens. The mouse writes nothing itself, so the shape of a brush is the shape of a rule body:
+
+```
+#mouse left b
+#mouse drag b
+^
+^.**
+==.bA20
+ .   A
+.@.@A@A
+ .   A
+```
+
+- An anchor must have been painted by the program; the never-written background holds none, hence the `^.**` fill.
+- `#mouse <event> <char> <width> <height>` aims with a tile of that size instead of the `#grid` one, for a program whose world must wrap in larger tiles than it wants to point at.
+- `drag` fires once per tile entered. Cells the pointer skipped on a quick drag are filled in along a straight line.
+- `<char>` stays an ordinary trigger: typing it fires the rule anywhere. Pick a character nobody types if that matters.
+- A stroke goes on when the program changes in the middle of it, if the new one wires the mouse the same way.
+- Mouse events always apply one rule, count as `{moves}`, and work while paused, like keys.
+- While such a program runs, most terminals select text only with Shift held.
+
 ### Sounds
 
-`#sound <char> <path>` — registers `<char>` as a sound trigger and loads the WAV file at `<path>`. Sound paths are resolved relative to the program file's directory (with fallback to current working directory). Reference `<char>` in rule header field `S` (sound) to play the sound when the rule fires.
+`#sound <char> <words>` — registers `<char>` as a sound, told in words. Reference `<char>` in rule header field `S` (sound) to play it when the rule fires.
+
+```
+#sound K sine 2240 12
+#sound B noise 900 290 80
+#sound C sine 523 150, sine 659 150, sine 784 400
+#sound U saw 300>900 400 20 flat + sine 150 400
+```
+
+A tone is `<wave> <Hz> <ms> [<loudness>] [flat]`:
+
+- The wave is `sine`, `square`, `saw` or `noise`. For noise, Hz says where it ends: low is a rumble, high a hiss.
+- `300>900` glides from one pitch to the other.
+- Loudness is in percent, 30 unless said otherwise.
+- A tone fades away like something struck; with `flat` it stays as loud as it began.
+
+Tones joined by `+` sound together, those after `,` follow when all before have ended. `rest <ms>` is silence.
+
+`#sound <char> <path>` loads a WAV file instead, from a path relative to the program file's directory (or else to the current one). No program of ours does.
 
 ### Programs
 
-`#program <char> <path>` — maps `<char>` to another program file. When a rule with `<char>` in header field `S` fires, the engine pushes the current program onto the call stack and loads `<path>`. Path resolution is the same as for `#include`. Use a `#control <c> return` action to pop back.
+`#program <char> <path>` — maps `<char>` to another program file. When a rule with `<char>` in header field `S` fires, `<path>` is loaded and goes on with the screen as it is. Path resolution is the same as for `#include`. If a character is mapped twice, the later line holds.
 
 ### Engine actions
 
@@ -161,13 +230,18 @@ An immediate timing stops firing once it has applied nothing: whether a rule mat
 |---|---|
 | `pause` | Toggle pause/unpause. |
 | `clear` | Clear screen and re-apply the program's starting symbols. |
-| `reset` | Reset to the top-level program on the call stack (clears the stack). |
-| `return` | Pop one frame from the call stack; quit if the stack is empty. |
-| `quit` | Quit the application. |
+| `return [<path>]` | Go to `<path>`, the program this one belongs under. Quits if this is the program the run began with. Without a path, goes to that program. |
+| `reset` | Go to the program the run began with. |
+| `quit [<why>]` | Quit the application. With `<why>`, as a failure: it goes to stderr and the exit status is 1. |
+| `save <path>` | Save the screen. To a `.cfg`, as plain characters, without what is transient: a program. To an `.ansi`, as a [picture](#saving): a world put aside. Always into `changes/` or `user/`, see [Changing programs](#changing-programs). |
+| `load <path>` | The other way: shows the characters of a `.cfg` and plants the starting symbols over them, or brings a world back from its `.ansi`, under its own program. |
+| `print <text>` | Write `<text>` to stdout, `\n` being a new line. Headless only; under curses it does nothing. |
 
 Any other action word is accepted by the parser and then silently ignored at runtime.
 
 A `#control` declaration on its own does nothing: engine actions are fired *by rules*, so the key must also be a rule trigger, and that rule needs an anchor that exists in every state the key must work from (scenery is the usual choice). For clearing at program **load** time use a bare `^` starting symbol; `#control <c> clear` is the runtime equivalent.
+
+`print` is to text what the score is to numbers: what each applied rule contributes, in the order of the derivation. A program that declares it runs headless as a filter, see `HEADLESS.md`, "Filters". A rule has one `S`, so it prints or plays a sound, not both.
 
 ### Colour aliases
 
@@ -179,6 +253,19 @@ A `#control` declaration on its own does nothing: engine actions are fired *by r
 Example: `#color M 1,BOLD` makes `M` bold red.
 
 When header field `4` or `5` contains a character that is not a digit, the engine looks it up in the colour-alias dictionary. Unknown aliases fall back to the default colour for that field. An alias may also override a digit, since the dictionary is consulted first.
+
+### The window
+
+`#follow <char>` — the screen is a window on a world that may be larger, and goes along with this character: by no more than keeps it visible, wherever it is written. For larger steps, let the character make them.
+
+`#world <width> <height>` — the size of the world, in tiles of `#grid`, so that it always wraps in whole ones; without `#grid` a tile is a cell. The status line is not counted. A program that does not say has a world as large as the screen, which is the terminal or `--screen R,C`.
+
+```
+#world 300 60
+#follow H
+```
+
+The size is fixed while the program runs, and a switch to a program with a world of another size begins on an empty one. A [picture](#saving) brings its own size. `load` refuses a text that the world has no room for.
 
 ### Transient characters
 
@@ -193,47 +280,55 @@ This is what moving sprites need. A non-terminal walking across scenery must be 
 - The effective screen area used for wrapping: `(col / width) * width` columns by `((row - 1) / height) * height` rows.
 - Initial-symbol placement when the position char is one of the uppercase variants `L`/`C`/`R`/`X` (grid-aligned).
 
-### Threads
-
-`#threads <count>` — sets the number of rules that may be applied in parallel per step. `0` (default) means auto-detect from CPU count. `1` means single-threaded (one rule per step). `>1` allows up to `<count>` non-conflicting rules per step, but only for immediate timing triggers. See [Multi-rule execution](#multi-rule-execution).
-
 ## Initial symbols
 
-`^<char><v-pos><h-pos>[?]` — places `<char>` on the screen at program start.
+`^<char><v-pos><h-pos>[?]` — places `<char>` on the screen at program start. With both positions given, it may be a whole word, `^<word><v-pos><h-pos>[?]`: from the left edge or a random column it runs rightwards, at the right edge it ends there, and it is centred in the centre.
 
 - `<char>` defaults to `s` if absent.
 - `<v-pos>`: vertical position. Default `c` (centre).
 - `<h-pos>`: horizontal position. Default `c` (centre).
 - `?`: optional flag — this symbol is the *caller's* to choose. See [Caller-supplied starting symbols](#caller-supplied-starting-symbols).
 
+A word may hold a [parameter](#parameters), which is how a number given on the command line becomes matter. Later symbols overwrite earlier ones, so a word over zeros is a padded number:
+
+```
+#parameter MAX 99999
+^00000ur
+^{MAX}ur
+```
+
 A bare `^` (single character, no payload) is a special **clear marker**: it requests that the screen be cleared before placing the rest of the starting symbols. Place it as the first `^` line:
 
 ```
-^         # Clear the screen first
-^Scc      # Then place S at centre
+# Clear the screen first, then place S at centre
+^
+^Scc
 ```
 
 Starting symbols write the screen but **not** local memory — a `$` restore over a cell that was only ever painted by a `^` seed yields a blank, not the seeded character.
 
 ### Caller-supplied starting symbols
 
-A trailing `?` marks a starting symbol as supplied by whoever called the program:
+A trailing `?` marks a starting symbol as supplied by the program we come back from:
 
 ```
-^5cc?     # plant `5` at centre — unless a returning child says otherwise
+# plant `5` at centre — unless a returning child says otherwise
+^5cc?
 ```
 
-When a `return` engine action pops back into this program, the engine plants the `#program` character of the entry that launched the child instead of `<char>`. On every other load — first entry, `reset`, `clear`, or a program with nothing above it on the call stack — `<char>` is planted as usual, so it reads as the default.
+When a `return` or `reset` leads here, the engine plants the `#program` character under which this program launches the one just left. If there is none, but just one entry leads to the same folder, it is that one: from any level of a collection the menu opens on the collection. On every other load — first entry, `clear`, or nothing found — `<char>` is planted as usual, so it reads as the default.
 
-The key rides on the call-stack frame, not in the derivation: the caller keeps no state of its own, and because the engine cannot tell a submenu from any other program, the same thing happens at every depth.
+Nothing is remembered for this. The two programs are enough to tell the key, at any depth.
 
 This is what lets a menu re-open on the entry you left through. The menu declares the slot, and one rule per entry decodes the key into a cursor position:
 
 ```
 #program 6 06-umeo.cfg
-^1cc?                 # the caller's key lands here; `1` on first entry
+# the caller's key lands here; `1` on first entry
+^1cc?
 
-==6TZ                 # key `6` → the frame anchor Z, and the cursor in Umeo's row
+# key `6` → the frame anchor Z, and the cursor in Umeo's row
+==6TZ
               ~@~
               @
               @
@@ -267,7 +362,7 @@ Horizontal:
 | Char | Position |
 |---|---|
 | `l` | Left edge (column 0). |
-| `r` | Right edge. |
+| `r` | Right edge of what rules can reach, see [Wrapping](#wrapping). |
 | `c` | Approximate centre. |
 | `R` | Right edge aligned to grid width. |
 | `C` | Approximate centre aligned to grid width. |
@@ -284,7 +379,7 @@ field with `g`, `^gc*` writes a full row of `g` at the centre row,
 `^g*l` a full column at the left edge. This is the dual of the bare
 `^` clear marker (clear/fill duality) and replaces the common
 "materialize the background with a one-shot spread cascade" idiom —
-needed because rules cannot anchor on empty cells, so a background
+needed because rules cannot anchor on empty cells, erased ones included, so a background
 symbol is the way to make emptiness matchable.
 
 ## Rules
@@ -297,7 +392,7 @@ A rule is **applicable** at a screen position when:
 2. The screen character at the rule's anchor position equals the LHS non-terminal.
 3. Every non-space cell of the rule body's LHS region matches the corresponding screen cell (per the matching rules below).
 
-When multiple rules are applicable across all positions and rules, one (or more, in multi-rule mode) is selected by cumulative-weight random sampling, then applied.
+When multiple rules are applicable across all positions and rules, one is selected by cumulative-weight random sampling, then applied.
 
 ### Header
 
@@ -314,14 +409,14 @@ The labels `=`, `S`, `1`–`7` correspond directly to the character positions in
 | `=` | Header marker — always `=`, identifies the line as a rule header. | required |
 | `S` | Sound / program / engine-action character. One of: `=` for silent; a `#sound` char to play that sound; a `#program` char to switch programs; a `#control` char to fire that engine action. (Resolution order: `#program` → `#control` → otherwise registered as a sound.) | `=` (silent) |
 | `1` | LHS non-terminal — the character that this rule rewrites. Becomes a member of the non-terminal set V. | `s` |
-| `2` | Trigger key. `~` is normalised to space (the SPACE key). `?` matches any trigger (wildcard). | `?` (wildcard) |
+| `2` | Trigger key. `~` is normalised to space (the SPACE key). `?` matches any trigger (wildcard). With `?` in field 3 as well, it matches any key that is a character, and writes that character. | `?` (wildcard) |
 | `3` | RHS non-terminal replacement — the character written at the third `@` in the body (the LHS-anchor `@` is not written). The default is space, which is a **no-op write** (preserves whatever's at the LHS-anchor cell): if you want to *erase* the LHS-anchor cell to empty, use `~` here, not space. See "Body characters" for the space-vs-`~` distinction. | space (no-op) |
 | `4` | Foreground colour. A digit `0`–`7` or a `#color` alias. | `7` (white) |
 | `5` | Background colour. A digit `0`–`7`, `8` for transparent, or a `#color` alias. | `8` (transparent) |
 | `6` | Extra context match — the character that `&` cells in the body's LHS region must equal, and that `!` and `%` cells are tested against. | (none) |
 | `7` | Extra context replacement — character written at `&` cells in the body's RHS region. | space (no-op) |
 | (space) | Separator between the field block and score/weight. | — |
-| `<score> <weight>` | Whitespace-separated: an integer score and a weight. The weight may be a decimal (e.g. `0.01`) so rare events need not inflate every other weight; scores are always integers. Non-positive weight is clamped to 1. | `0` `1` |
+| `<score> <weight>` | Whitespace-separated: an integer score and a weight. The weight may be a decimal (e.g. `0.01`) so rare events need not inflate every other weight; scores are always integers. A weight of 0 or less switches the rule off, which is how a `#parameter` turns a mechanism off. | `0` `1` |
 
 The score/weight tail is read from a **fixed offset**: character 10 of the header line, i.e. immediately after the full nine-character field block `=S1234567` plus one separator space. A header that omits trailing fields and then appends a tail (`==ATB 5 2`) misparses silently — pad the field block out to full width first.
 
@@ -439,18 +534,6 @@ Otherwise, one applicable pair is sampled with probability proportional to `rule
 
 Weights are relative *within one step's applicable set*. A tiny weight does not make an event rare when it is the only rule that matches — it will fire every step until something else becomes applicable.
 
-### Multi-rule execution
-
-Multiple rules per step are gated: they require `#threads > 1` **and** a trigger that is an immediate timing (`#timing <c> 0`) **and** an event that did not come from a keypress. Keypresses and interval-based timings always apply exactly one rule, so discrete-event semantics (one move per key, one tick per interval) are preserved regardless of thread count.
-
-When the gate opens:
-
-1. The applicable set is computed as above, then shuffled to remove order bias.
-2. Up to `thread_count` rules are sampled one at a time (without replacement, weight-proportional). Each candidate's bounding box is computed over its **actual non-space cells** — LHS cells at the dry-run origin, RHS cells at the apply origin, boundary marker excluded. If the bounding box overlaps any previously selected rule's bounding box, the candidate is discarded; otherwise it is added to the selected set.
-3. All selected rules are applied — concurrently if a global thread pool is available, sequentially otherwise. The score is incremented by the sum of rewards. All sounds are queued. Engine actions and program switches: only the first selected rule's are processed.
-
-The conflict footprint is **conservative by design**: it covers read-only LHS cells as well as written ones. This guarantees that any parallel step's outcome is reachable by *some* single-threaded interleaving — multi-rule execution never produces a screen state that single-rule execution could not. The cost is lost parallelism in two situations: (a) two rules read the same cell but neither writes to it, and (b) two rules' bounding rectangles overlap but their actual non-space cells are disjoint (e.g., complementary L-shaped bodies). In both situations the rules will not co-fire in the same step; they will fire on consecutive steps instead, with no change to eventual screen state.
-
 ### Wrapping
 
 All coordinate writes and reads are wrapped toroidally over the effective screen area:
@@ -495,52 +578,62 @@ Memory is read as a side effect of:
 
 The direct consequence: a moving non-terminal that is *not* declared transient overwrites memory as it goes, so restoring behind it reproduces the sprite instead of the scenery, painting a solid trail. Declare the sprite's characters `#transient`.
 
-## Multithreading
+## Program switching
 
-`#threads <count>`:
+A `#program <char> <path>` directive maps a character to a program. A rule whose field `S` is that character loads the target program. The derivation state (screen contents) carries across the switch — programs are compositional, which also means a launched program inherits the screen unless it clears (bare `^`) or floods (`^g**`) it.
 
-- `0` — auto-detect from `std::thread::hardware_concurrency()`, falling back to 1. Recording a trace (`--trace`) forces 1 for replay determinism.
-- `1` — single-threaded; one rule per step.
-- `>1` — multi-rule execution as described above, subject to the immediate-timing gate.
-
-A global thread pool is shared across all loaded programs (its size is set by `--max-threads`, defaulting to the hardware concurrency with a fallback of 4). Threading statistics (`{parallel}` template variable) accumulate over the lifetime of the engine process.
-
-## Program switching and the call stack
-
-A `#program <char> <path>` directive maps a character to a program. A rule whose field `S` is that character pushes the current program onto the call stack and loads the target program. The derivation state (screen contents) carries across the switch — programs are compositional, which also means a launched program inherits the caller's screen unless it clears (bare `^`) or floods (`^g**`) it.
-
-`#control <char> return` pops one frame from the stack, returning to the caller. If the stack is empty, the engine quits.
-
-Each frame also remembers the `#program` character that launched the child. On a `return` the engine hands it to the caller by planting it into a [caller-supplied starting symbol](#caller-supplied-starting-symbols), if the caller declares one — which is how a menu can re-open on the entry you left through without keeping any state of its own.
-
-`#control <char> reset` empties the stack and returns to the top-level program.
-
-Call/return in full — `main.cfg` hands control to `utility.cfg`, which hands it back:
+**There is no call stack.** The state is the screen and the name of the running program; nobody remembers who launched whom. A program says itself where it belongs:
 
 ```
-# main.cfg — 'U' calls the utility, replacing S with R
-#program U utility.cfg
-=USTR
-@@@
+#control Q return ../index.cfg
 ```
 
+`return` goes there, and the program that is gone to can tell where from by a [caller-supplied starting symbol](#caller-supplied-starting-symbols). In the program named on the command line `return` quits instead, so a game run by itself ends where it began. `reset` goes to that program from anywhere.
+
+A program that serves several others need not know them. Each has a wrapper of its own, which names the way on:
+
 ```
-# utility.cfg — does its work, then 'R' returns to the caller
-#control R return
-=RRTU
-@@@
+# lock-in-forest.cfg
+#include lock.cfg
+#program N forest.cfg
 ```
 
-Stack operations (`return`, `reset`, `quit`) are `#control` actions, not `#program` mappings — a program cannot return to its caller by naming the caller's file, because that would push another frame.
+The wrapper's file name is the return address. If the served program does not clear the screen, a glyph left on it will do as well, with one rule for each.
 
 ESC is always available as an emergency exit, regardless of declarations.
+
+## Saving
+
+The state of a program is what is on the screen, so a coloured screenshot under one line saying of which program is all it takes to go on:
+
+- `--save FILE` goes on from `FILE` if it is there, and leaves a new one at the end, also when the terminal is closed. The one before stays as `FILE~`.
+- `--from FILE` only starts from it. The `.ansi` of F12 will do as well.
+
+The program given on the command line stays the one that `return` quits and `reset` goes to; without any it is the one in the picture. The picture has a size of its own: a larger terminal shows it in the middle, a smaller one refuses it. Parameters given by `--param` are not in it, and neither is the luck of the draw.
+
+What a sprite covers, the `$` of local memory, is struck over as on a typewriter: the covered character, `\b`, the sprite. `cat` shows the picture as it was.
+
+A picture does not know whether its program has changed since. One from an older version is taken for what it says in the new one.
+
+## Changing programs
+
+**F4** puts the world aside and shows the source of its program to `programs/edit.cfg`, which is a program like any other, and can be changed by itself. There, a key overwrites; **F5** saves the source and goes on with the same world under the new rules, in which nothing is planted or drawn again; **F6** saves it and starts the program from the beginning; **F10** goes on without saving; **F8** shows the source as last saved. A source that cannot be read leads back to the editor.
+
+- What is changed is saved under `changes/`, at the same path, and read in place of the original, by `#include` as well. Deleting `changes/` brings the originals back. Programs of your own belong into `user/`; one that is not there yet opens as an empty page, where **F2** puts a start. `programs/mine.cfg`, *My programs* in the menu, has room for nine.
+- Only the interactive front end reads `changes/`; headless runs and tests see the originals, and ignore `save` and `load`.
+- `{caller}` is the program that was left for this one, as a path from here. It needs a default: `#parameter caller edit.cfg`.
+- The source is shown whole, in the `#world` of the editor, and the window [follows](#the-window) the cursor. Should 2000 lines not do, change the editor.
+- Typing overwrites and nothing is pushed aside. A new rule is as good at the end as in the middle; directives have to come before they are used.
+
+A text on the screen names symbols and is not them. So characters that `load` shows or a `?` rule writes are *terminals*: no rule of the running program reads or rewrites them, even if it has a symbol that looks the same. Inside they are a second copy of the alphabet, 0x100000 further on.
 
 ## Default keys
 
 The engine itself reserves only:
 
 - **ESC** — emergency exit (always).
-- **F12** — capture two screenshots of the current screen (plain text and ANSI-coloured) named `screenshot_<timestamp>.txt` / `.ansi` in the current working directory.
+- **F4** — [change this program](#changing-programs).
+- **F12** — capture two screenshots of the current screen (plain text and ANSI-coloured) named `screenshot_<timestamp>.txt` / `.ansi` in the current working directory. The coloured one can be [gone on from](#saving). A copy of it is `user/world.ansi`, the last one only: *Continue* in the menu brings it back.
 
 All other keys, including space, `q`, `x`, `B`, `M`, `T`, must be wired through `#control` (for engine actions) or appear as a rule trigger (for program-defined behaviour). Programs start **unpaused**; SPACE pauses only if a rule wires `#control <c> pause`.
 

@@ -30,6 +30,7 @@ usage: tests/idle_cpu.py [path-to-zahradnice]
 """
 
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -65,7 +66,7 @@ def check_idle_but_ticking(binary, program, label):
     """A settled program must stop burning CPU -- and still be woken by its
     own interval timings, which are what keep a menu animating. Watched
     through the bytes it paints, since a keystroke would wake it itself."""
-    child = Child(binary, [program, '--seed', '1'])
+    child = Child(binary, [os.path.join(REPO, program), '--seed', '1'])
     try:
         time.sleep(SETTLE_S)
         seen = []
@@ -115,15 +116,17 @@ def check_settles(binary, program, expected_path, label):
     finally:
         child.stop()
         for stale in os.listdir(cwd):
-            os.remove(os.path.join(cwd, stale))
-        os.rmdir(cwd)
+            if os.path.isfile(os.path.join(cwd, stale)):        # user/ stays
+                os.remove(os.path.join(cwd, stale))
+        shutil.rmtree(cwd)
 
 
 def check_running(binary, program, label):
     """A program that always has a rule to apply must not be throttled."""
     tmp = tempfile.mkdtemp()
     trace = os.path.join(tmp, 'rate.trace')
-    child = Child(binary, [program, '--seed', '1', '--trace', trace])
+    # by its full name, or a changed one in changes/ would run
+    child = Child(binary, [os.path.join(REPO, program), '--seed', '1', '--trace', trace], cwd=tmp)
     try:
         time.sleep(SETTLE_S + SAMPLE_S)
     finally:
@@ -135,8 +138,9 @@ def check_running(binary, program, label):
     except IOError:
         pass
     for stale in os.listdir(tmp):
-        os.remove(os.path.join(tmp, stale))
-    os.rmdir(tmp)
+        if os.path.isfile(os.path.join(tmp, stale)):        # user/ stays
+            os.remove(os.path.join(tmp, stale))
+    shutil.rmtree(tmp)
     if applies >= MIN_APPLIES:
         print('PASS %s: %d rules applied, not throttled' % (label, applies))
         return True
@@ -156,10 +160,10 @@ def main():
     # The default menu: idle from the moment it is drawn, and `#timing T 0`.
     ok &= check_idle_but_ticking(binary, 'programs/index.cfg', 'idle/menu')
     # Umeo's real-time sieve: computes hard, then stands still forever.
-    ok &= check_settles(binary, 'programs/primes/06-umeo.cfg',
-                        'tests/primes/06-umeo.expected', 'idle/umeo')
+    ok &= check_settles(binary, 'programs/math/primes/06-umeo.cfg',
+                        'tests/math/primes/06-umeo.expected', 'idle/umeo')
     # Flowers never runs out of applicable rules.
-    ok &= check_running(binary, 'programs/flowers.cfg', 'rate/flowers')
+    ok &= check_running(binary, 'programs/places/flowers.cfg', 'rate/flowers')
     print('----')
     print('idle-cpu: %s' % ('all passed' if ok else 'FAILED'))
     return 0 if ok else 1

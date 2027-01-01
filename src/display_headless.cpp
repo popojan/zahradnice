@@ -1,7 +1,5 @@
 #include "display_headless.h"
 #include "wide_io.h"
-#include <fstream>
-#include <iostream>
 
 HeadlessDisplay::HeadlessDisplay() {
     palette_.resize(65);  // slots 1..64
@@ -37,7 +35,8 @@ static std::wstring status_row(const std::wstring& s, int cols) {
     return out;
 }
 
-void HeadlessDisplay::write_text(std::wostream& f) const {
+std::wstring HeadlessDisplay::text() const {
+    std::wstring f;
     for (int r = 0; r < rows_; ++r) {
         std::wstring line;
         if (r == 0) {
@@ -52,25 +51,27 @@ void HeadlessDisplay::write_text(std::wostream& f) const {
         size_t end = line.find_last_not_of(L' ');
         if (end != std::wstring::npos) line.resize(end + 1);
         else line.clear();
-        f << line << L'\n';
+        f += line + L'\n';
     }
+    return f;
 }
 
-void HeadlessDisplay::write_ansi(std::wostream& f) const {
+std::wstring HeadlessDisplay::ansi() const {
+    std::wstring f;
     auto emit_attrs = [&](int slot, int attrs) {
-        f << L"\033[0m";
+        f += L"\033[0m";
         if (slot > 0 && slot < static_cast<int>(palette_.size())) {
             char fg = palette_[slot].fore;
             char bg = palette_[slot].back;
-            if (fg >= 0 && fg <= 7) f << L"\033[3" << static_cast<wchar_t>(L'0' + fg) << L"m";
-            if (bg >= 0 && bg <= 7) f << L"\033[4" << static_cast<wchar_t>(L'0' + bg) << L"m";
+            if (fg >= 0 && fg <= 7) (f += L"\033[3") += {static_cast<wchar_t>(L'0' + fg), L'm'};
+            if (bg >= 0 && bg <= 7) (f += L"\033[4") += {static_cast<wchar_t>(L'0' + bg), L'm'};
         }
-        if (attrs & zg::ATTR_BOLD) f << L"\033[1m";
-        if (attrs & zg::ATTR_DIM)  f << L"\033[2m";
+        if (attrs & zg::ATTR_BOLD) f += L"\033[1m";
+        if (attrs & zg::ATTR_DIM)  f += L"\033[2m";
     };
     for (int r = 0; r < rows_; ++r) {
         if (r == 0) {
-            f << L"\033[0m" << status_row(status_, cols_) << L"\033[0m\n";
+            f += L"\033[0m" + status_row(status_, cols_) + L"\033[0m\n";
             continue;
         }
         int prev_slot = -1, prev_attrs = -1;
@@ -81,32 +82,17 @@ void HeadlessDisplay::write_ansi(std::wostream& f) const {
                 prev_slot = cell.slot;
                 prev_attrs = cell.attrs;
             }
-            f << (cell.ch == 0 ? L' ' : cell.ch);
+            f += (cell.ch == 0 ? L' ' : cell.ch);
         }
-        f << L"\033[0m\n";
+        f += L"\033[0m\n";
     }
+    return f;
 }
 
 void HeadlessDisplay::dump_text(const std::string& path) const {
-    if (path == "-") {
-        write_text(std::wcout);
-        std::wcout.flush();
-        return;
-    }
-    std::wofstream f(path);
-    if (!f) return;
-    imbue_utf8(f);
-    write_text(f);
+    write_file(path, to_utf8(text()));
 }
 
 void HeadlessDisplay::dump_ansi(const std::string& path) const {
-    if (path == "-") {
-        write_ansi(std::wcout);
-        std::wcout.flush();
-        return;
-    }
-    std::wofstream f(path);
-    if (!f) return;
-    imbue_utf8(f);
-    write_ansi(f);
+    write_file(path, to_utf8(ansi()));
 }

@@ -10,6 +10,7 @@
 //     unset (static).
 
 #include "../grammar.h"
+#include "../synth.h"
 #include "../wide_io.h"
 #include <algorithm>
 #include <clocale>
@@ -21,6 +22,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <map>
 #include <vector>
 
 namespace {
@@ -337,15 +339,16 @@ struct LoadedScreen {
 };
 
 bool load_screen_dump(const std::string &path, LoadedScreen &out) {
-    std::wifstream f(path);
-    if (!f) {
+    std::string bytes;
+    if (!read_file(path, bytes)) {
         std::cerr << "cannot open --screen file: " << path << "\n";
         return false;
     }
-    imbue_utf8(f);
+    const std::wstring text = from_utf8(bytes);
+    size_t pos = 0;
     std::vector<std::wstring> lines;
     std::wstring line;
-    while (std::getline(f, line)) lines.push_back(line);
+    while (next_line(text, pos, line)) lines.push_back(line);
     if (lines.empty()) {
         std::cerr << "--screen file is empty\n";
         return false;
@@ -375,12 +378,6 @@ struct WhyResult {
     std::vector<CellProbe> probes;
     int miss_count;               // # of failing context cells
 };
-
-// Sink used by dry_run_explain: appends to a vector<CellProbe>.
-void why_probe_sink(const CellProbe &p, void *ctx) {
-    auto *v = static_cast<std::vector<CellProbe>*>(ctx);
-    v->push_back(p);
-}
 
 const char *body_token_role(wchar_t body_ch) {
     switch (body_ch) {
@@ -507,15 +504,13 @@ int cmd_why(int argc, char *argv[]) {
             w.screen_chars[r * scr.cols + c] = ch;
         }
     }
-    // Build x map: every cell whose char is some rule's lhs counts.
-    std::unordered_set<wchar_t> all_lhs;
-    for (const auto &kv : g.R) all_lhs.insert(kv.first);
-    for (int r = 1; r < scr.rows; ++r) {
+    // Where a character stands. A blank is never an anchor.
+    std::map<wchar_t, std::vector<std::pair<int, int>>> places;
+    for (int r = 1; r < scr.rows; ++r)
         for (int c = 0; c < scr.cols; ++c) {
             wchar_t ch = w.screen_chars[r * scr.cols + c];
-            if (all_lhs.count(ch)) w.x[{r, c}] = ch;
+            if (ch != L' ') places[ch].push_back({r, c});
         }
-    }
 
     // Iterate rules, classify each.
     struct Excluded {
@@ -536,27 +531,18 @@ int cmd_why(int argc, char *argv[]) {
                 continue;
             }
             // Anchor present?
-            bool any_anchor = false;
-            for (const auto &it : w.x) {
-                if (it.second == lhs) { any_anchor = true; break; }
-            }
-            if (!any_anchor) {
+            if (!places.count(lhs)) {
                 excluded.push_back({&rule, "anchor '"
                                     + display_char(lhs) + "' not on screen"});
                 continue;
             }
             // Probe at every anchor position.
-            for (const auto &it : w.x) {
-                if (it.second != lhs) continue;
-                int R = it.first.first;
-                int C = it.first.second;
-                std::vector<CellProbe> probes;
-                bool all_match = w.dry_run_explain(R - rule.ro, C - rule.co,
-                                                   rule, why_probe_sink, &probes);
+            for (const auto &[R, C] : places[lhs]) {
+                std::vector<CellProbe> probes = w.explain(R, C, rule);
                 int misses = 0;
                 for (const auto &p : probes) if (!p.matched) ++misses;
                 WhyResult res{&rule, R, C, std::move(probes), misses};
-                if (all_match)         matched.push_back(std::move(res));
+                if (!misses)         matched.push_back(std::move(res));
                 else if (misses <= near_miss_cap) near_miss.push_back(std::move(res));
                 // else drop (miss); --rule mode below still finds it.
             }
@@ -594,14 +580,11 @@ int cmd_why(int argc, char *argv[]) {
         // full output even for rules that didn't make it into matched/
         // near_miss (i.e. rules off by more than near_miss_cap cells).
         bool any = false;
-        for (const auto &it : w.x) {
-            if (it.second != focus->lhs) continue;
+        for (const auto &[R, C] : places[focus->lhs]) {
             any = true;
-            int R = it.first.first;
-            int C = it.first.second;
-            std::vector<CellProbe> probes;
-            bool ok = w.dry_run_explain(R - focus->ro, C - focus->co,
-                                        *focus, why_probe_sink, &probes);
+            const std::vector<CellProbe> probes = w.explain(R, C, *focus);
+            const bool ok = std::all_of(probes.begin(), probes.end(),
+                                        [](const CellProbe &p) { return p.matched; });
             std::printf("  Anchor '%s' at (%d, %d): %s\n",
                         display_char(focus->lhs).c_str(), R, C,
                         ok ? "WOULD FIRE" : "would not fire");
@@ -727,8 +710,18 @@ int cmd_lint(int argc, char *argv[]) {
         }
 
         std::vector<Finding> found;
+        for (const auto &[key, sound] : g.sound_paths)
+            if (zg::is_tone(sound) ? zg::tone_wav(sound).empty() : !sound.ends_with(".wav"))
+                found.push_back({0, true, "bad-sound",
+                    "neither a sound in words nor a path to a WAV: `" + sound
+                    + "`. It would be silent.", std::wstring(1, key)});
         for (const auto &kv : g.R) {
             for (const auto &r : kv.second) {
+                if (r.lhs == L' ' || r.lhs == L'~')
+                    found.push_back({r.source_line, true, "blank-anchor",
+                        "the rule rewrites a blank, and a blank is nothing to "
+                        "start from, erased or not. Anchor on something that is "
+                        "on the screen.", r.lhsa});
                 bool amp = false, pct = false, bang = false;
                 for (const auto &cell : walk_body(r.rhs)) {
                     if (!cell_in_lhs(r, cell.br, cell.bc)) continue;

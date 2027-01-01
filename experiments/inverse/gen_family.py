@@ -119,7 +119,7 @@ def compile_cfg(rules, name, extra=(), init="^Acc"):
     verbatim — so genotype (lhs, idx) pairs are independent of the
     harness and harness rules take the trailing per-lhs indices.
     init may hold several ^-lines separated by newlines."""
-    lines = [f"#!{name}", "#threads 1"] + init.split("\n")
+    lines = [f"#!{name}"] + init.split("\n")
     for r in list(canonical(rules)) + list(extra):
         lines.append(head(r))
         lines.append(body(r))

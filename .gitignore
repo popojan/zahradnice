@@ -9,6 +9,7 @@ programs.wip
 *.py
 !tools/*.py
 !tests/*.py
+!boot/*.py
 *.htm
 *.html
 
@@ -27,7 +28,11 @@ pokus.*
 tatus
 __pycache__/
 
-# local sound library (core sounds at sounds/*.wav stay tracked)
+# programs changed or written from inside (F4)
+/changes/
+/user/
+
+# local sound library
 sounds/bass/
 sounds/piano/
 sounds/vsup/

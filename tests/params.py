@@ -48,7 +48,7 @@ def run(cfg, *args, expect_ok=True):
     d = os.path.dirname(cfg)
     screen, trace = os.path.join(d, "out.txt"), os.path.join(d, "out.trace")
     p = subprocess.run(
-        [BIN, cfg, "--seed", "5", "--screen", SCREEN, "--threads", "1",
+        [BIN, cfg, "--seed", "5", "--screen", SCREEN,
          "--input", TICKS, "--dump-screen", screen, "--trace", trace, *args],
         capture_output=True, text=True)
     body = open(screen).read() if p.returncode == 0 and os.path.exists(screen) else ""
@@ -60,9 +60,8 @@ def run_combined(cfg, *args):
     """The same run through `zahradnice --headless`; screen only."""
     screen = os.path.join(os.path.dirname(cfg), "combined.txt")
     p = subprocess.run(
-        # the combined binary spells the thread cap --max-threads
         [COMBINED, "--headless", cfg, "--seed", "5", "--screen", SCREEN,
-         "--max-threads", "1", "--input", TICKS, "--dump-screen", screen, *args],
+         "--input", TICKS, "--dump-screen", screen, *args],
         capture_output=True, text=True)
     return p.returncode, p.stderr, (open(screen).read() if p.returncode == 0
                                     and os.path.exists(screen) else "")
@@ -113,6 +112,12 @@ with tempfile.TemporaryDirectory() as d:
     check("src-line-stable", applies(t1) == applies(t2), "substitution moved a rule")
 
     # --- an override reaches the weight -----------------------------------
+    # A parameter in a starting symbol, which may be a word: 80 columns, of which a grid of 12 reaches 72
+    words = write(d, "words.cfg", "#parameter MAX 7\n#grid 12 1\n^\n^000ur\n^{MAX}ur\n^abcul\n^midcc\n")
+    out = subprocess.run([BIN, words, "--param", "MAX=42", "--input", "T", "--dump-screen", "-.txt"],
+                         capture_output=True, text=True).stdout.split("\n")
+    check("word-seeds", (out[1].rstrip(), out[12].rstrip()) == ("abc" + " " * 66 + "042", " " * 39 + "mid"), repr((out[1], out[12])))
+
     _, _, s_def, _ = run(param)
     _, _, s_hi, _ = run(param, "--param", "W=100")
     a0, b0 = counts(s_def, "ab").values()
@@ -181,10 +186,6 @@ with tempfile.TemporaryDirectory() as d:
     # --- both front ends honour an override -------------------------------
     # zahradnice.cpp and headless_main.cpp fill HeadlessOptions separately;
     # a field added to one is easy to forget in the other.
-    # The two front ends are not compared screen-for-screen: the combined
-    # binary has no --threads, so cfg.thread_count auto-detects and multi-rule
-    # mode shuffles the applicable set, spending the RNG differently. What must
-    # hold is that the override reaches the weight here too.
     if os.path.exists(COMBINED):
         rc_c, err_c, s_c_def = run_combined(param)
         _, _, s_c_hi = run_combined(param, "--param", "W=100")
@@ -198,6 +199,13 @@ with tempfile.TemporaryDirectory() as d:
     _, _, _, t_prov = run(skel, "--param", "MODE=off")
     check("trace-records-params", "# param MODE=off" in t_prov)
     check("trace-records-includes", "frag-off.cfg" in t_prov)
+
+with tempfile.TemporaryDirectory() as d:
+    # A zero weight switches a rule off -- also when no other rule applies,
+    # which a merely tiny weight does not.
+    off = write(d, "off.cfg", "#parameter W 0\n^\n^xcc\n==xTy20   0 {W}\n@@@\n")
+    check("zero-weight-never-fires", "apply\t" not in run(off)[3])
+    check("zero-weight-can-be-overridden", "apply\t" in run(off, "--param", "W=1")[3])
 
 print("----")
 if fails:

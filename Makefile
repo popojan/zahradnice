@@ -1,7 +1,7 @@
 CXX = g++
 STD = -std=c++20
-ENGINE_SRCS = src/zahradnice.cpp src/sample.cpp src/display_curses.cpp
-ENGINE_LIBS = -lz -lncursesw -lSDL2_mixer
+ENGINE_SRCS = src/zahradnice.cpp src/sample.cpp src/synth.cpp src/terminal.cpp src/cells.cpp
+ENGINE_LIBS = -lz -lSDL2_mixer -lSDL2
 
 SIZE_FLAGS = -Os -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti -fmerge-all-constants -flto
 SIZE_LDFLAGS = -Wl,--gc-sections
@@ -35,18 +35,24 @@ build/status-debug.o: src/status.cpp src/status.h src/grammar.h | build
 build/status-size.o: src/status.cpp src/status.h src/grammar.h | build
 	$(CXX) $(STD) $(SIZE_FLAGS) -c $< -o $@
 
-build/headless_runner-speed.o: src/headless_runner.cpp src/headless_runner.h src/display_headless.h src/grammar.h src/status.h | build
+build/picture-speed.o: src/picture.cpp src/picture.h src/wide_io.h src/grammar.h src/display.h | build
 	$(CXX) $(STD) -O3 -c $< -o $@
-build/headless_runner-debug.o: src/headless_runner.cpp src/headless_runner.h src/display_headless.h src/grammar.h src/status.h | build
+build/headless_runner-speed.o: src/headless_runner.cpp src/headless_runner.h src/picture.h src/display_headless.h src/grammar.h src/status.h | build
+	$(CXX) $(STD) -O3 -c $< -o $@
+build/picture-debug.o: src/picture.cpp src/picture.h src/wide_io.h src/grammar.h src/display.h | build
 	$(CXX) $(STD) -O2 -g -c $< -o $@
-build/headless_runner-size.o: src/headless_runner.cpp src/headless_runner.h src/display_headless.h src/grammar.h src/status.h | build
+build/headless_runner-debug.o: src/headless_runner.cpp src/headless_runner.h src/picture.h src/display_headless.h src/grammar.h src/status.h | build
+	$(CXX) $(STD) -O2 -g -c $< -o $@
+build/picture-size.o: src/picture.cpp src/picture.h src/wide_io.h src/grammar.h src/display.h | build
+	$(CXX) $(STD) $(SIZE_FLAGS) -c $< -o $@
+build/headless_runner-size.o: src/headless_runner.cpp src/headless_runner.h src/picture.h src/display_headless.h src/grammar.h src/status.h | build
 	$(CXX) $(STD) $(SIZE_FLAGS) -c $< -o $@
 
-build/libgrammar-speed.a: build/grammar-speed.o build/display_headless-speed.o build/status-speed.o build/headless_runner-speed.o
+build/libgrammar-speed.a: build/grammar-speed.o build/picture-speed.o build/display_headless-speed.o build/status-speed.o build/headless_runner-speed.o
 	ar rcs $@ $^
-build/libgrammar-debug.a: build/grammar-debug.o build/display_headless-debug.o build/status-debug.o build/headless_runner-debug.o
+build/libgrammar-debug.a: build/grammar-debug.o build/picture-debug.o build/display_headless-debug.o build/status-debug.o build/headless_runner-debug.o
 	ar rcs $@ $^
-build/libgrammar-size.a: build/grammar-size.o build/display_headless-size.o build/status-size.o build/headless_runner-size.o
+build/libgrammar-size.a: build/grammar-size.o build/picture-size.o build/display_headless-size.o build/status-size.o build/headless_runner-size.o
 	ar rcs $@ $^
 
 # --- libgenlib.a: authoring-time helpers for generators (no engine deps) ---
@@ -93,19 +99,20 @@ zahradnice-headless: build/libgrammar-size.a src/headless_main.cpp
 
 # --- zahradnice-check: validation/inspection tool, links libgrammar.a ---
 
-build/check.o: src/check/check.cpp src/grammar.h | build
+build/check.o: src/check/check.cpp src/grammar.h src/synth.h | build
 	$(CXX) $(STD) -O2 -c $< -o $@
 
-zahradnice-check: build/check.o build/libgrammar-speed.a
-	$(CXX) $(STD) -O2 $^ -o $@ -lncursesw -lz
+zahradnice-check: build/check.o src/synth.cpp build/libgrammar-speed.a
+	$(CXX) $(STD) -O2 $^ -o $@ -lz
 
 clean:
 	rm -rf build zahradnice
 
 # --- regression tests ---
-# `make test` runs all three suites: the headless screen dumps below, then
-# the two that need the curses binary and a pty — idle CPU, and menus
-# remembering which entry you left through.
+# `make test` runs the headless screen dumps below, the headless behaviour
+# suites (parameters, traces, control actions), and the two that need the
+# curses binary and a pty — idle CPU, and menus remembering which entry you
+# left through.
 #
 # Screen dumps: tests/<prog>/<case>.input + tests/<prog>/<case>.expected.
 # <prog> resolves to programs/<prog>/index.cfg if it's a directory,
@@ -116,9 +123,37 @@ clean:
 
 TESTS := $(shell find tests -name '*.input' 2>/dev/null | sort)
 
-.PHONY: test test-dumps test-idle test-menu test-lint test-params test-trace update-tests
+.PHONY: test test-dumps test-idle test-menu test-lint test-params test-trace \
+        test-control test-stream test-matcher test-clocks test-mouse test-games test-picture test-tools test-terminal test-edit update-tests
 
-test: test-dumps test-idle test-menu test-lint test-params test-trace
+test: test-dumps test-idle test-menu test-lint test-params test-trace test-control test-stream test-matcher test-clocks test-mouse test-games test-picture test-tools test-terminal test-edit
+
+# Changing programs from inside: see tests/edit.py.
+test-edit: zahradnice
+	@python3 tests/edit.py ./zahradnice
+
+# Keys, wide characters, resizing, leaving: see tests/terminal.py.
+test-terminal: zahradnice
+	@python3 tests/terminal.py ./zahradnice
+
+# tools/sweep.py and tools/shot.py: see tests/tools.py.
+test-tools: zahradnice-headless zahradnice
+	@python3 tests/tools.py
+
+# The incremental matcher against the full scan, step by step.
+test-matcher: zahradnice-headless
+	@python3 tests/matcher.py ./zahradnice-headless
+
+# --stream reads trigger bytes as they arrive (closed loop); --until runs a
+# phase to quiescence from one byte. See tests/stream_input.py.
+test-stream: zahradnice-headless
+	@python3 tests/stream_input.py ./zahradnice-headless
+	@python3 tests/filter.py ./zahradnice-headless
+
+# #control actions and #program switching, which the headless runner used to
+# apply and then discard. See tests/control_actions.py.
+test-control: zahradnice-headless
+	@python3 tests/control_actions.py ./zahradnice-headless
 
 # Parameters must be inert where they are not used and exact where they are:
 # see tests/params.py. Guards src_line stability above all -- the analyzers
@@ -126,10 +161,10 @@ test: test-dumps test-idle test-menu test-lint test-params test-trace
 test-params: zahradnice-headless zahradnice
 	@python3 tests/params.py ./zahradnice-headless ./zahradnice
 
-# A trace must carry the thread count it was recorded at -- the derivation
-# depends on it. See tests/trace_threads.py.
+# A trace replays to the run it recorded, from either front end:
+# see tests/trace_replay.py.
 test-trace: zahradnice-headless zahradnice
-	@python3 tests/trace_threads.py ./zahradnice-headless ./zahradnice
+	@python3 tests/trace_replay.py ./zahradnice-headless ./zahradnice
 
 # No shipped rule may be statically unfireable: a `&` or `%` whose context
 # pair is unset can never match, and the engine says nothing about it.
@@ -150,18 +185,42 @@ test-idle: zahradnice
 test-menu: zahradnice
 	@python3 tests/menu_memory.py ./zahradnice
 
+# Mouse events are placed triggers; drawing happens in frames.
+test-mouse: zahradnice-headless zahradnice
+	@python3 tests/mouse.py ./zahradnice-headless ./zahradnice
+
+# Mines against a referee that can count; Cubes must stay a heap of cubes.
+test-games: zahradnice-headless
+	@python3 tests/mines.py ./zahradnice-headless
+	@python3 tests/cubes.py ./zahradnice-headless
+	@python3 tests/plosinovka.py 4
+	@python3 tests/galton.py
+	@python3 tests/story.py
+	@python3 tests/mathematics.py ./zahradnice-headless
+	@python3 tests/reader.py 40 ./zahradnice-headless
+	@python3 tests/circle.py ./zahradnice-headless
+	@python3 tests/fabric.py ./zahradnice-headless
+
+# A saved picture is the whole state: a run cut in two is the same run.
+test-picture: zahradnice-headless
+	@python3 tests/picture.py ./zahradnice-headless
+
+# A fast interval clock must not starve a slow one.
+test-clocks: zahradnice
+	@python3 tests/clocks.py ./zahradnice
+
 test-dumps: zahradnice-headless
 	@pass=0; fail=0; tmp=$$(mktemp); trap 'rm -f $$tmp' EXIT; \
 	for t in $(TESTS); do \
 	  base=$${t%.input}; \
-	  prog=$$(echo "$$t" | cut -d/ -f2); \
+	  prog=$$(dirname "$$t" | cut -d/ -f2-); \
 	  name=$$(basename "$$base"); \
 	  if [ -f "programs/$$prog/$$name.cfg" ]; then cfg="programs/$$prog/$$name.cfg"; \
 	  elif [ -f "$$prog/$$name.cfg" ]; then cfg="$$prog/$$name.cfg"; \
 	  elif [ -d "programs/$$prog" ]; then cfg="programs/$$prog/index.cfg"; \
 	  else cfg="programs/$$prog.cfg"; fi; \
 	  seed=1; [ -f "$$base.seed" ] && seed=$$(cat "$$base.seed"); \
-	  ./zahradnice-headless "$$cfg" --seed "$$seed" --threads 4 \
+	  ./zahradnice-headless "$$cfg" --seed "$$seed" \
 	    --input "@$$t" --dump-screen -.txt 2>/dev/null > $$tmp; \
 	  if diff -u "$$base.expected" $$tmp >/dev/null; then \
 	    echo "PASS $$base"; pass=$$((pass+1)); \
@@ -176,14 +235,14 @@ test-dumps: zahradnice-headless
 update-tests: zahradnice-headless
 	@for t in $(TESTS); do \
 	  base=$${t%.input}; \
-	  prog=$$(echo "$$t" | cut -d/ -f2); \
+	  prog=$$(dirname "$$t" | cut -d/ -f2-); \
 	  name=$$(basename "$$base"); \
 	  if [ -f "programs/$$prog/$$name.cfg" ]; then cfg="programs/$$prog/$$name.cfg"; \
 	  elif [ -f "$$prog/$$name.cfg" ]; then cfg="$$prog/$$name.cfg"; \
 	  elif [ -d "programs/$$prog" ]; then cfg="programs/$$prog/index.cfg"; \
 	  else cfg="programs/$$prog.cfg"; fi; \
 	  seed=1; [ -f "$$base.seed" ] && seed=$$(cat "$$base.seed"); \
-	  ./zahradnice-headless "$$cfg" --seed "$$seed" --threads 4 \
+	  ./zahradnice-headless "$$cfg" --seed "$$seed" \
 	    --input "@$$t" --dump-screen -.txt 2>/dev/null > "$$base.expected"; \
 	  echo "wrote $$base.expected"; \
 	done
@@ -191,18 +250,16 @@ update-tests: zahradnice-headless
 # --- release packaging (unchanged) ---
 
 RELEASE_DIR=release
+.PHONY: release   # the directory of that name must not count as done
 release:
 	mkdir -p ${RELEASE_DIR}/zahradnice/programs
 	cp index.cfg ${RELEASE_DIR}/zahradnice
-	cp -R programs/*.cfg programs/sokoban programs/primes ${RELEASE_DIR}/zahradnice/programs
+	git ls-files 'programs/*.cfg' 'demos/*.cfg' 'experiments/*.cfg' \
+	  | grep -v '^programs/\(archived\|animation\|partial\)/' \
+	  | xargs cp --parents -t ${RELEASE_DIR}/zahradnice
 	cp zahradnice ${RELEASE_DIR}/zahradnice
 	cd ${RELEASE_DIR}; \
 	tar -czf zahradnice.tar.gz zahradnice/; \
-	cd ..
-	mkdir -p ${RELEASE_DIR}/zahradnice/sounds
-	cp sounds/*.wav ${RELEASE_DIR}/zahradnice/sounds
-	cd ${RELEASE_DIR}; \
-	tar -czf zahradnice-sounds.tar.gz zahradnice/sounds; \
 	rm -rf zahradnice
 
 # --- sokoban level scrape (unchanged) ---

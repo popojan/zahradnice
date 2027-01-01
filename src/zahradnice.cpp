@@ -1,16 +1,16 @@
-#include <ncursesw/ncurses.h>
 #include <clocale>
-#include <iostream>
 #include "wide_io.h"
 #include "grammar.h"
-#include "display_curses.h"
 #include "display_headless.h"
 #include "headless_runner.h"
+#include "picture.h"
 #include "status.h"
+#include "terminal.h"
 #include <thread>
 #include <chrono>
 #include <SDL2/SDL_mixer.h>
 #include "sample.h"
+#include "synth.h"
 #include <cstdlib>
 #include <algorithm>
 #include <unistd.h>
@@ -18,11 +18,12 @@
 #include <sys/stat.h>
 #include <unordered_map>
 #include <memory>
-#include <fstream>
-#include <sstream>
 #include <ctime>
+#include <csignal>
 #include <cstring>
 #include <vector>
+#include <deque>
+#include <cmath>
 #include <set>
 
 // Global state for statusline template inheritance
@@ -32,116 +33,45 @@ static std::wstring current_help_text = L"";
 // Render statusline with template substitution. The template is the
 // *inherited* one (a program with no `#!` keeps its caller's caption), which
 // is the one thing this path does differently; the substitution is shared.
-static std::wstring render_statusline(int score, int steps, int batches, int moves, int parallel_pct) {
+static std::wstring render_statusline(int score, int steps, int moves) {
     return zg::substitute_status_vars(
         active_statusline_template.empty()
             ? std::wstring(zg::kDefaultStatusTemplate)
             : active_statusline_template,
-        score, steps, batches, moves, parallel_pct, current_help_text);
+        score, steps, moves, current_help_text);
 }
 
-// Take a screenshot of the current terminal content to a text file.
-// capture_colors: if true, output ANSI escape sequences for colors
-// rect_top/left/rows/cols: clip to a rectangle; if rect_rows<=0 capture full terminal.
-static bool take_screenshot(const std::string& filename, bool capture_colors = false,
-                             int rect_top = 0, int rect_left = 0,
-                             int rect_rows = -1, int rect_cols = -1) {
-    int max_row, max_col;
-    getmaxyx(stdscr, max_row, max_col);
-    int top = (rect_rows > 0) ? rect_top : 0;
-    int left = (rect_cols > 0) ? rect_left : 0;
-    int height = (rect_rows > 0) ? std::min(rect_rows, max_row - top) : max_row;
-    int width = (rect_cols > 0) ? std::min(rect_cols, max_col - left) : max_col;
+// The coloured screenshot, and what --save leaves: --from goes on from either.
+static bool save_picture(const std::string& path, const Derivation& w, const std::string& program,
+                         int score, int moves, bool paused, const std::string& caller = "") {
+    zg::Picture p;
+    p.take(w);
+    p.caller = caller;
+    p.program = program;
+    p.score = score;
+    p.moves = moves;
+    p.paused = paused;
+    return p.write(path);
+}
 
-    std::wofstream file(filename);
-    if (!file.is_open()) {
-        return false;
-    }
-    imbue_utf8(file);
+// The terminal is gone, or we are asked to go: leave as by ESC, so that --save
+// is honoured.
+static volatile std::sig_atomic_t hung_up = 0;
+static void on_hang_up(int) { hung_up = 1; }
 
-    for (int r = top; r < top + height; ++r) {
-        std::wstring line;
-        for (int c = left; c < left + width; ++c) {
-            cchar_t ch;
-            if (mvin_wch(r, c, &ch) == OK) {
-                // Extract the wide character(s) and attributes
-                wchar_t wch[CCHARW_MAX + 1];
-                attr_t attrs;
-                short color_pair;
-                if (getcchar(&ch, wch, &attrs, &color_pair, NULL) == OK) {
-                    if (capture_colors && color_pair > 0) {
-                        // Get the actual foreground and background colors from the pair
-                        short fg, bg;
-                        pair_content(color_pair, &fg, &bg);
+static Terminal terminal;
 
-                        // Generate ANSI escape sequence for colors
-                        // Basic 8 colors: 30-37 (fg), 40-47 (bg)
-                        // Bright colors: 90-97 (fg), 100-107 (bg)
-                        std::wstring color_seq;
-
-                        // Handle foreground color
-                        if (fg < 8) {
-                            color_seq += L"\033[3" + std::to_wstring(fg) + L"m";
-                        } else if (fg < 16) {
-                            color_seq += L"\033[9" + std::to_wstring(fg - 8) + L"m";
-                        }
-
-                        // Handle background color
-                        if (bg < 8) {
-                            color_seq += L"\033[4" + std::to_wstring(bg) + L"m";
-                        } else if (bg < 16) {
-                            color_seq += L"\033[10" + std::to_wstring(bg - 8) + L"m";
-                        }
-
-                        // Handle attributes (bold, underline, etc.)
-                        if (attrs & A_BOLD) {
-                            color_seq += L"\033[1m";
-                        }
-                        if (attrs & A_UNDERLINE) {
-                            color_seq += L"\033[4m";
-                        }
-                        if (attrs & A_REVERSE) {
-                            color_seq += L"\033[7m";
-                        }
-
-                        line += color_seq;
-                    }
-
-                    // Add the character
-                    if (wch[0] != 0) {
-                        line += wch[0];
-                    } else {
-                        line += L' ';
-                    }
-
-                    // Reset colors after each character if colors were applied
-                    if (capture_colors && color_pair > 0) {
-                        line += L"\033[0m";
-                    }
-                } else {
-                    line += L' ';
-                }
-            } else {
-                line += L' ';
-            }
-        }
-        // Trim trailing spaces from the line (but preserve color codes)
-        if (!capture_colors) {
-            size_t end = line.find_last_not_of(L' ');
-            if (end != std::wstring::npos) {
-                line = line.substr(0, end + 1);
-            }
-        }
-        file << line << L'\n';
-    }
-
-    file.close();
-    return true;
+// The rectangle as it is on the terminal, to a text file.
+static bool take_screenshot(const std::string& filename, int top, int left, int rows, int cols) {
+    std::wstring text;
+    for (int r = top; r < std::min(top + rows, terminal.rows()); ++r)
+        text += terminal.line(r, left, cols) + L'\n';
+    return write_file(filename, to_utf8(text));
 }
 
 std::string resolve_sound_path(const std::string& sound_path, const std::string& program_dir) {
     // If path is already absolute, use as-is
-    if (!sound_path.empty() && sound_path[0] == '/') {
+    if ((!sound_path.empty() && sound_path[0] == '/') || zg::is_tone(sound_path)) {
         return sound_path;
     }
 
@@ -157,63 +87,10 @@ std::string resolve_sound_path(const std::string& sound_path, const std::string&
     return sound_path;
 }
 
-std::string resolve_program_path(const std::string& program_path, const std::string& current_config) {
+// Shared with the headless runner, which switches programs too; see grammar.h.
+using zg::resolve_program_path;
 
-    // If program path is already absolute, use as-is
-    if (!program_path.empty() && program_path[0] == '/') {
-        return program_path;
-    }
-
-    std::string base_path;
-
-    // Get directory of current config
-    size_t last_slash = current_config.find_last_of("/");
-    if (last_slash != std::string::npos) {
-        // Current config has directory, use that directory
-        base_path = current_config.substr(0, last_slash) + "/" + program_path;
-    } else {
-        // Current config has no directory, use current working directory
-        base_path = program_path;
-    }
-
-    // Apply file completion logic from loadFromFile
-    struct stat buffer;
-
-    // Try original path first
-    if (stat(base_path.c_str(), &buffer) == 0 && S_ISREG(buffer.st_mode)) {
-        return base_path;
-    }
-
-    // If not .cfg, try adding /index.cfg
-    if (!base_path.ends_with(".cfg") && !base_path.ends_with(".cfg.gz")) {
-        std::string index_path = base_path + "/index.cfg";
-        if (stat(index_path.c_str(), &buffer) == 0) {
-            return index_path;
-        }
-        // Try compressed index
-        std::string index_gz_path = index_path + ".gz";
-        if (stat(index_gz_path.c_str(), &buffer) == 0) {
-            return index_gz_path;
-        }
-    }
-    // Try adding .gz to original path
-    else {
-        std::string gz_path = base_path + ".gz";
-        if (stat(gz_path.c_str(), &buffer) == 0) {
-            return gz_path;
-        }
-    }
-
-    // If nothing found, return original base_path (let loadFromFile handle the error)
-    return base_path;
-}
-
-void clear_status(int row, int col, size_t len) {
-    std::wstring empty(len, L' ');
-    mvaddwstr(row, col, empty.c_str());
-}
-
-// How long the next wget_wch() may block, in curses timeout() units:
+// How long the wait for the next key may be:
 //   0  poll — an interval-0 timing char is armed, the program runs full tilt
 //   n  wait up to n ms — that is when the next interval timing comes due
 //  -1  wait for a key — no clock can wake us
@@ -222,7 +99,7 @@ void clear_status(int row, int col, size_t len) {
 // an unchanged screen cannot succeed either. Only a key or an interval event
 // can make rules applicable again, so we wait for one instead of spinning.
 static int idle_timeout_ms(const Grammar2D &cfg,
-                           const std::unordered_map<wchar_t, int> &elapsed_counts,
+                           const std::unordered_map<wchar_t, long long> &elapsed_counts,
                            const std::chrono::steady_clock::time_point &start,
                            bool quiet) {
     bool immediate = false;
@@ -232,41 +109,115 @@ static int idle_timeout_ms(const Grammar2D &cfg,
     for (const auto &[timing_char, interval] : cfg.timing_chars) {
         if (interval == 0) { immediate = true; continue; }
         auto it = elapsed_counts.find(timing_char);
-        int fired = (it == elapsed_counts.end()) ? 0 : it->second;
+        long long fired = (it == elapsed_counts.end()) ? 0 : it->second;
         double left = static_cast<double>(fired + 1) * interval - since.count();
         if (left < 0.0) left = 0.0;
         if (soonest < 0.0 || left < soonest) soonest = left;
     }
     if (immediate && !quiet) return 0;
     if (soonest < 0.0) return -1;
+    if (soonest == 0.0) return 0;   // already due: ticks closer than 1 ms queue up
     return static_cast<int>(soonest) + 1;
 }
 
-// Clear the host-terminal area outside the centred viewport so stale terminal
-// content doesn't bleed through. Called once after initscr() when a smaller
-// --screen is requested.
-static void clear_outside_viewport(int off_row, int off_col, int eff_row, int eff_col) {
-    int actual_row, actual_col;
-    getmaxyx(stdscr, actual_row, actual_col);
-    if (off_row == 0 && off_col == 0
-        && eff_row == actual_row && eff_col == actual_col) return;
-    std::wstring blank(actual_col, L' ');
-    for (int r = 0; r < actual_row; ++r) {
-        if (r >= off_row && r < off_row + eff_row) {
-            // partial: blank only the columns outside [off_col, off_col+eff_col)
-            if (off_col > 0) {
-                std::wstring left((size_t)off_col, L' ');
-                mvaddwstr(r, 0, left.c_str());
-            }
-            int right_start = off_col + eff_col;
-            if (right_start < actual_col) {
-                std::wstring right((size_t)(actual_col - right_start), L' ');
-                mvaddwstr(r, right_start, right.c_str());
-            }
-        } else {
-            mvaddwstr(r, 0, blank.c_str());
+// The interval clock to serve now, or 0: of those due, the one due earliest
+// (the slower one on a tie). A clock that is always due must not shadow the
+// others, so its ticks queue behind theirs instead of being asked first.
+// Late ticks are caught up, but only over CATCH_UP_MS -- a pause or a stall
+// must not release a burst; a clock slower than that gets one tick, as ever.
+static const int CATCH_UP_MS = 50;
+static wchar_t next_interval_clock(const Grammar2D &cfg,
+                                   std::unordered_map<wchar_t, long long> &elapsed_counts,
+                                   double since_ms) {
+    wchar_t best = 0;
+    double best_due = 0.0;
+    double best_interval = 0.0;
+    for (const auto &[timing_char, interval] : cfg.timing_chars) {
+        if (interval <= 0) continue;
+        long long &fired = elapsed_counts[timing_char];
+        long long elapsed = static_cast<long long>(since_ms / interval);
+        if (elapsed <= fired) continue;
+        fired = std::max(fired, elapsed - std::max(1LL, static_cast<long long>(CATCH_UP_MS / interval)));
+        double due = (fired + 1.0) * interval;
+        if (!best || due < best_due || (due == best_due && interval > best_interval)) {
+            best = timing_char;
+            best_due = due;
+            best_interval = interval;
         }
     }
+    if (best) ++elapsed_counts[best];
+    return best;
+}
+
+// Mouse events a program asked for, as triggers with a place (row 0 = status).
+struct Placed { wchar_t trig; int r, c; };
+
+class Mouse {
+public:
+    // Ask the terminal only for what the program wires: a terminal that
+    // reports the mouse stops selecting text with it. True if this program
+    // wires it as the last one did: then a stroke goes on over the switch.
+    bool listen(const std::map<std::string, wchar_t> &wired) {
+        if (wired == last_wired) return true;
+        last_wired = wired;
+        held = nullptr;
+        const bool drag = wired.count("drag") || wired.count("rightdrag");
+        terminal.listen_mouse(!wired.empty(), drag);
+        return false;
+    }
+
+    void read(const std::map<std::string, wchar_t> &wired, const Grammar2D &g,
+              int off_row, int off_col, std::deque<Placed> &out) {
+        for (; !terminal.mouse.empty(); terminal.mouse.pop_front())
+            take(terminal.mouse.front(), wired, g, off_row, off_col, out);
+    }
+
+private:
+    void take(const Terminal::MouseEvent &e, const std::map<std::string, wchar_t> &wired, const Grammar2D &g,
+              int off_row, int off_col, std::deque<Placed> &out) {
+        const int r = e.r - off_row, c = e.c - off_col;
+        auto emit = [&](const char *event, int rr, int cc) {
+            auto it = wired.find(event);
+            if (it != wired.end()) out.push_back({it->second, rr, cc});
+        };
+        if (e.kind == Terminal::MouseEvent::PRESS) {
+            static const char *const pressed[] = {"left", "middle", "right", "wheelup", "wheeldown"};
+            emit(pressed[e.button - 1], r, c);
+            if (e.button == 1) held = "drag";
+            if (e.button == 3) held = "rightdrag";
+        } else if (e.kind == Terminal::MouseEvent::MOVE) {
+            // A quick drag reports only some cells: walk the line between,
+            // one event per tile entered.
+            const int steps = std::max(std::abs(r - last_r), std::abs(c - last_c));
+            auto it = held ? wired.find(held) : wired.end();
+            const auto wh = g.tile_of(it != wired.end() ? it->second : 0);
+            auto tile = [&](int rr, int cc) {
+                return std::make_pair((rr - 1) / wh.second, cc / wh.first);
+            };
+            auto prev = tile(last_r, last_c);
+            for (int i = 1; held && i <= steps; ++i) {
+                int rr = last_r + static_cast<int>(std::lround(double(r - last_r) * i / steps));
+                int cc = last_c + static_cast<int>(std::lround(double(c - last_c) * i / steps));
+                if (tile(rr, cc) != prev) emit(held, rr, cc);
+                prev = tile(rr, cc);
+            }
+        }
+        if (e.kind == Terminal::MouseEvent::RELEASE && e.button != 2) held = nullptr;
+        last_r = r;
+        last_c = c;
+    }
+
+    std::map<std::string, wchar_t> last_wired;
+    const char *held = nullptr;     // the event a move means now, if a button is down
+    int last_r = 0, last_c = 0;
+};
+
+// Drawing happens in frames, not steps. A change waits up to FRAME_MS, so a
+// burst that settles within it is seen only settled, and it is drawn at once
+// when the engine is about to sleep past that anyway.
+static const double FRAME_MS = 16.0;
+static bool frame_due(bool undrawn, double waited_ms, int sleep_ms) {
+    return undrawn && (sleep_ms < 0 || waited_ms + sleep_ms >= FRAME_MS);
 }
 
 // Input replay: read a previously-recorded trace and re-feed its triggers to
@@ -285,13 +236,14 @@ static int run_replay(const std::string &replay_path, int delay_ms,
                       const std::map<std::string, std::string> &param_overrides) {
     FILE *f = std::fopen(replay_path.c_str(), "r");
     if (!f) {
-        std::cerr << "Cannot open replay file: " << replay_path << std::endl;
+        std::fprintf(stderr, "Cannot open replay file: %s\n", replay_path.c_str());
         return 1;
     }
 
     // Parse header: "# zahradnice-trace vN", "# seed=N", "# screen=R,C"
     int rec_seed = 1, rec_rows = 24, rec_cols = 80, trace_version = 0;
-    int rec_threads = 1;
+    zg::Picture picture;        // where the run began, if not from its seeds
+    bool resuming = false;
     char line[8192];
     long after_header = 0;
     while (std::fgets(line, sizeof(line), f)) {
@@ -302,39 +254,31 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         int v, r, c;
         if (std::sscanf(line, "# zahradnice-trace v%d", &v) == 1) trace_version = v;
         else if (std::sscanf(line, "# seed=%d", &v) == 1) rec_seed = v;
-        else if (std::sscanf(line, "# threads=%d", &v) == 1) rec_threads = v;
         else if (std::sscanf(line, "# screen=%d,%d", &r, &c) == 2) {
             rec_rows = r; rec_cols = c;
+        } else if (std::strncmp(line, "# from=", 7) == 0) {
+            const std::string path(line + 7, std::strcspn(line + 7, "\n"));
+            zg::Picture p;
+            if (!zg::load_picture(path, "", p, resuming)) { std::fclose(f); return 1; }
+            picture = p;
         }
         after_header = std::ftell(f);
     }
-    // v3 added apply_step, which delimits a multi-rule step; without it a
-    // multithreaded run cannot be reconstructed at all, so older traces are
-    // re-recorded rather than carried.
-    if (trace_version != 3) {
-        std::cerr << "Trace is v" << trace_version
-                  << "; this build reads v3. Re-record it." << std::endl;
+    if (trace_version != 4) {
+        std::fprintf(stderr, "Cannot replay a v%d trace; this build reads v4.\n", trace_version);
         std::fclose(f);
         return 1;
     }
 
     int host_row = 0, host_col = 0;
     if (!headless) {
-        initscr();
-        start_color();
-        raw();
-        noecho();
-        keypad(stdscr, TRUE);
-        timeout(0);
-        curs_set(0);
-
-        getmaxyx(stdscr, host_row, host_col);
+        terminal.open();
+        host_row = terminal.rows();
+        host_col = terminal.cols();
         if (host_row < rec_rows || host_col < rec_cols) {
-            endwin();
-            std::cerr << "Terminal too small for replay: have "
-                      << host_row << "x" << host_col
-                      << ", need at least " << rec_rows << "x" << rec_cols
-                      << " (resize and retry)" << std::endl;
+            terminal.close();
+            std::fprintf(stderr, "Terminal too small for replay: have %dx%d, need at least %dx%d (resize and retry)\n",
+                         host_row, host_col, rec_rows, rec_cols);
             std::fclose(f);
             return 2;
         }
@@ -347,13 +291,12 @@ static int run_replay(const std::string &replay_path, int delay_ms,
     srandom(rec_seed);
 
     Derivation w;
-    CursesDisplay curses_display;
     HeadlessDisplay headless_display;
     if (headless) {
         headless_display.resize(rec_rows, rec_cols);
         w.set_display(&headless_display);
     } else {
-        w.set_display(&curses_display);
+        w.set_display(&terminal);
     }
     // --trace PATH alongside --replay: write a fresh trace from the replay
     // session (forwards `cellwrite` events when --trace-cell is set).
@@ -362,7 +305,7 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         trace_out_fp = std::fopen(trace_out_path.c_str(), "w");
         if (trace_out_fp) {
             std::setvbuf(trace_out_fp, nullptr, _IOLBF, 0);
-            fprintf(trace_out_fp, "# zahradnice-trace v3\n");
+            fprintf(trace_out_fp, "# zahradnice-trace v4\n");
             fprintf(trace_out_fp, "# seed=%d\n", rec_seed);
             fprintf(trace_out_fp, "# screen=%d,%d\n", rec_rows, rec_cols);
             w.set_trace_file(trace_out_fp);
@@ -375,21 +318,24 @@ static int run_replay(const std::string &replay_path, int delay_ms,
     Grammar2D *cur_cfg = nullptr;
     std::string cur_path;
     bool first_load = true;
-    uint64_t events_processed = 0;
+    uint64_t events_processed = picture.steps;
     int score_seen = 0;   // score from recording (last seen in trace)
-    int score_live = 0;   // score this replay has accumulated
+    int score_live = picture.score;   // score this replay has accumulated
     uint64_t diverged_at = 0;       // event_step of first divergence (0 = none)
     std::string div_rec_head, div_live_head;
     int div_rec_score = 0, div_live_score = 0;
     bool aborted = false;
     bool paused = false;
     std::wstring last_lhsa;
+    std::string home;               // the program the run began with
+    std::wstring caption;           // `#!`, kept by a program that has none
+    Grammar2D::Fired fired = {};    // the last rule: it says why a program is loaded
 
     // Compute viewport offset for replay (centers the recorded viewport in host terminal)
     int rep_off_row = (host_row - rec_rows) / 2;
     int rep_off_col = (host_col - rec_cols) / 2;
     w.set_render_offset(rep_off_row, rep_off_col);
-    if (!headless) clear_outside_viewport(rep_off_row, rep_off_col, rec_rows, rec_cols);
+    terminal.set_window(rep_off_row + 1, rep_off_col, rec_rows - 1, rec_cols);
 
     auto take_replay_screenshot = [&]() {
         if (headless) return;  // step 6 will route to display->dump_*
@@ -400,8 +346,8 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         std::snprintf(fn, sizeof(fn), "replay_step%llu_%s",
                       (unsigned long long)events_processed, ts);
         std::string base(fn);
-        take_screenshot(base + ".txt", false, rep_off_row, rep_off_col, rec_rows, rec_cols);
-        take_screenshot(base + ".ansi", true, rep_off_row, rep_off_col, rec_rows, rec_cols);
+        take_screenshot(base + ".txt", rep_off_row, rep_off_col, rec_rows, rec_cols);
+        save_picture(base + ".ansi", w, cur_path, score_live, 0, paused);
     };
 
     auto take_snapshot_at = [&](uint64_t step) {
@@ -409,20 +355,17 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         std::snprintf(fn, sizeof(fn), "snapshot_step%llu", (unsigned long long)step);
         std::string base(fn);
         if (headless) {
-            auto [par, tot] = w.getThreadingStats();
-            int parallel_pct = tot > 0 ? (100 * par / tot) : -1;
             std::wstring line = cur_cfg
-                ? zg::format_status_line(*cur_cfg, score_live,
+                ? zg::format_status_line(caption, cur_cfg->help_text, score_live,
                                          static_cast<int>(events_processed),
-                                         static_cast<int>(w.get_batch_step()),
-                                         0, parallel_pct, last_lhsa, rec_cols)
+                                         0, last_lhsa, rec_cols)
                 : std::wstring();
             headless_display.set_status(line);
             headless_display.dump_text(base + ".txt");
-            headless_display.dump_ansi(base + ".ansi");
+            save_picture(base + ".ansi", w, cur_path, score_live, 0, paused);
         } else {
-            take_screenshot(base + ".txt", false, rep_off_row, rep_off_col, rec_rows, rec_cols);
-            take_screenshot(base + ".ansi", true, rep_off_row, rep_off_col, rec_rows, rec_cols);
+            take_screenshot(base + ".txt", rep_off_row, rep_off_col, rec_rows, rec_cols);
+            save_picture(base + ".ansi", w, cur_path, score_live, 0, paused);
         }
     };
     auto take_memsnap_at = [&](uint64_t step) {
@@ -433,9 +376,6 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         w.dump_memory(mfp, step);
         std::fclose(mfp);
     };
-    uint64_t cur_batch = 0;      // apply_step of the batch being replayed
-    int pending_score = 0;       // score the current batch ends on
-    bool have_pending = false;
     std::set<uint64_t> snapshot_pending(snapshot_steps.begin(), snapshot_steps.end());
     std::set<uint64_t> memsnap_pending(mem_snapshot_steps.begin(), mem_snapshot_steps.end());
 
@@ -445,8 +385,6 @@ static int run_replay(const std::string &replay_path, int delay_ms,
     // format_status_line via the headless dump path.
     auto render_status = [&](const char *phase) {
         if (headless || !cur_cfg) return;
-        auto [par, tot] = w.getThreadingStats();
-        int parallel_pct = tot > 0 ? (100 * par / tot) : -1;
 
         std::wstring tag;
         if (paused) tag = L"[PAUSED] ";
@@ -461,20 +399,18 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         }
         std::wstring rhs = tag + last_lhsa;
 
-        std::wstring line = zg::format_status_line(*cur_cfg, score_live,
+        std::wstring line = zg::format_status_line(caption, cur_cfg->help_text, score_live,
                                                    static_cast<int>(events_processed),
-                                                   static_cast<int>(w.get_batch_step()),
-                                                   0, parallel_pct, rhs, rec_cols);
-        std::wstring blank(rec_cols, L' ');
-        mvaddwstr(rep_off_row, rep_off_col, blank.c_str());
-        mvaddwstr(rep_off_row, rep_off_col, line.c_str());
-        refresh();
+                                                   0, rhs, rec_cols);
+        terminal.blank(rep_off_row, rep_off_col, rec_cols);
+        terminal.print(rep_off_row, rep_off_col, line);
+        terminal.show();
     };
 
-    auto handle_key = [&](wint_t k) {
+    auto handle_key = [&](int k) {
         if (k == 27) { aborted = true; }
         else if (k == L' ') { paused = !paused; }
-        else if (k == KEY_F(12)) { take_replay_screenshot(); }
+        else if (k == Terminal::F0 + 12) { take_replay_screenshot(); }
         else if (k == L'+') { delay_ms = (delay_ms <= 1) ? 0 : delay_ms / 2; }
         else if (k == L'-') { delay_ms = (delay_ms == 0) ? 1 : std::min(5000, delay_ms * 2); }
     };
@@ -487,23 +423,17 @@ static int run_replay(const std::string &replay_path, int delay_ms,
         // Pause loop: when paused, block until SPACE (resume) or n/RIGHT (step) or ESC
         while (!headless && paused && !aborted) {
             render_status("PAUSED");
-            timeout(-1);
-            wint_t k;
-            int r = wget_wch(stdscr, &k);
-            timeout(0);
-            if (r == ERR) continue;
-            if (k == L'n' || k == KEY_RIGHT) break;  // single-step
+            const int k = terminal.key(-1);
+            if (k == Terminal::NONE) continue;
+            if (k == L'n' || k == Terminal::RIGHT) break;  // single-step
             handle_key(k);
         }
         if (aborted) break;
 
         // Non-blocking input poll while running
         if (!headless) {
-            wint_t kch;
-            if (wget_wch(stdscr, &kch) != ERR) {
-                handle_key(kch);
-                if (aborted) break;
-            }
+            handle_key(terminal.key(0));
+            if (aborted) break;
         }
 
         if (std::strncmp(line, "program_load\t", 13) == 0) {
@@ -515,25 +445,31 @@ static int run_replay(const std::string &replay_path, int delay_ms,
             if (!pp) continue;
             if (sc) score_seen = std::atoi(sc);
             std::string p(pp);
+            if (home.empty()) home = p;
+            // As the live loop does it: `clear` starts the same program over on an
+            // empty screen, a return tells the program who comes back.
+            const std::string action = cur_cfg && fired.engine_action ? cur_cfg->getEngineAction(fired.sound) : "";
+            const std::string came_from = !action.empty() && action != "clear" && p != cur_path ? cur_path : "";
             cur_path = p;
 
             auto it = program_cache.find(p);
             if (it == program_cache.end()) {
                 Grammar2D cfg;
-                cfg.param_overrides = param_overrides;
+                if (p == home) cfg.param_overrides = param_overrides;
                 if (!cfg.loadFromFile(p)) continue;
-                // Replay at the count the run was recorded at: it decides how
-                // many rules may co-fire, so it is part of the derivation.
-                // Pre-`# threads` traces are single-threaded by construction.
-                cfg.thread_count = rec_threads;
                 program_cache.emplace(p, std::move(cfg));
             }
             cur_cfg = &program_cache.at(p);
 
-            w.reset(*cur_cfg, rec_rows, rec_cols);
-            w.init(first_load);
+            if (!cur_cfg->help.empty()) caption = cur_cfg->help;
+
+            const auto [rows, cols] = cur_cfg->world(rec_rows, rec_cols);
+            w.reset(*cur_cfg, rows, cols);
+            w.init(first_load || action == "clear");
             first_load = false;
-            w.start();
+            if (resuming) picture.put(w);
+            else w.start(came_from.empty() ? 0 : zg::entry_key(*cur_cfg, p, came_from));
+            resuming = false;
             render_status("LOAD");
         } else if (std::strncmp(line, "program_unload\t", 15) == 0
                 || std::strncmp(line, "program_reload\t", 15) == 0) {
@@ -551,12 +487,11 @@ static int run_replay(const std::string &replay_path, int delay_ms,
             strtok_r(nullptr, "\t", &saveptr);       // step
             char *base = strtok_r(nullptr, "\t", &saveptr);
             if (base && *base && !headless) {
-                refresh();  // ensure any pending engine writes are visible
+                terminal.show();  // ensure any pending engine writes are visible
                 std::string b(base);
-                take_screenshot(b + "_replay.txt", false,
+                take_screenshot(b + "_replay.txt",
                                 rep_off_row, rep_off_col, rec_rows, rec_cols);
-                take_screenshot(b + "_replay.ansi", true,
-                                rep_off_row, rep_off_col, rec_rows, rec_cols);
+                save_picture(b + "_replay.ansi", w, cur_path, score_live, 0, paused);
             }
         } else if (std::strncmp(line, "apply\t", 6) == 0 && cur_cfg) {
             // Input replay: feed the recorded trigger to the engine; let normal
@@ -571,11 +506,10 @@ static int run_replay(const std::string &replay_path, int delay_ms,
             char *trig_s = strtok_r(nullptr, "\t", &saveptr); // trig
             strtok_r(nullptr, "\t", &saveptr);          // lhs
             strtok_r(nullptr, "\t", &saveptr);          // idx
-            strtok_r(nullptr, "\t", &saveptr);          // ro
-            strtok_r(nullptr, "\t", &saveptr);          // co
+            char *ro_s = strtok_r(nullptr, "\t", &saveptr); // ro
+            char *co_s = strtok_r(nullptr, "\t", &saveptr); // co
             strtok_r(nullptr, "\t", &saveptr);          // src_line (v2)
             char *head_s = strtok_r(nullptr, "\t", &saveptr); // head
-            char *batch_s = strtok_r(nullptr, "\t", &saveptr); // apply_step (v3)
             if (!trig_s) continue;
             int rec_score = sc ? std::atoi(sc) : score_seen;
             score_seen = rec_score;
@@ -585,30 +519,12 @@ static int run_replay(const std::string &replay_path, int delay_ms,
             int got = std::mbtowc(&trig, trig_s, MB_CUR_MAX);
             if (got < 1) trig = static_cast<unsigned char>(trig_s[0]);
 
-            // Consecutive lines sharing an apply_step are one multi-rule step:
-            // the engine took a single trigger and applied them together. Feed
-            // the trigger once per batch and let the live step reproduce the
-            // whole batch, rather than feeding it once per rule -- which is
-            // what made a multithreaded trace diverge at its first batch.
-            uint64_t rec_batch = batch_s ? std::strtoull(batch_s, nullptr, 10) : 0;
-            bool new_batch = (rec_batch != cur_batch);
-            Grammar2D::Rule rule_dummy = {};
-            std::vector<wchar_t> sounds_dummy;
-            if (new_batch) {
-                // The previous batch is complete; its last line carried the
-                // score the live engine should now be showing.
-                if (!diverged_at && have_pending && pending_score != score_live) {
-                    diverged_at = events_processed;
-                    std::cerr << "Replay diverged at step " << cur_batch
-                              << ": recorded score=" << pending_score
-                              << "; live score=" << score_live << std::endl;
-                }
-                cur_batch = rec_batch;
-                w.stepMultithreaded(trig, score_live, &rule_dummy, &sounds_dummy, src_ch);
-                last_lhsa = rule_dummy.lhsa;
-            }
-            have_pending = true;
-            pending_score = rec_score;
+            fired = {};
+            if (src_ch == 'm' && ro_s && co_s)
+                w.step_at(trig, std::atoi(ro_s), std::atoi(co_s), score_live, &fired, src_ch);
+            else
+                w.step(trig, score_live, &fired, src_ch);
+            last_lhsa = fired.lhsa;
             ++events_processed;
             if (max_steps > 0 && events_processed >= max_steps) {
                 aborted = true;
@@ -634,21 +550,18 @@ static int run_replay(const std::string &replay_path, int delay_ms,
 
             // Internal divergence test: compare live rule head + score to recording.
             // First divergence is sticky — captured for status display.
-            if (!diverged_at && head_s && new_batch) {
+            if (!diverged_at && head_s) {
                 std::string rec_head = head_s;
                 // wstring → string for comparison (assume ASCII rule heads;
                 // non-ASCII chars compared by raw mbstowcs roundtrip would also work)
                 std::string live_head;
-                live_head.reserve(rule_dummy.lhsa.size());
+                live_head.reserve(fired.lhsa.size());
                 char mb[MB_CUR_MAX + 1];
-                for (wchar_t wc : rule_dummy.lhsa) {
+                for (wchar_t wc : fired.lhsa) {
                     int n = std::wctomb(mb, wc);
                     if (n > 0) live_head.append(mb, n);
                 }
-                // Head only: dbgrule carries the batch's *first* selected rule,
-                // and the score is not comparable until the batch is complete
-                // -- it is checked against the batch's last line above.
-                if (rec_head != live_head) {
+                if (rec_head != live_head || rec_score != score_live) {
                     diverged_at = events_processed;
                     div_rec_head = rec_head;
                     div_live_head = live_head;
@@ -667,39 +580,32 @@ static int run_replay(const std::string &replay_path, int delay_ms,
 
     render_status(aborted ? "ABORTED" : "DONE");
     if (!headless) {
-        timeout(2000);  // brief pause so user sees final state
-        wint_t k;
-        wget_wch(stdscr, &k);
-        endwin();
+        terminal.key(2000);  // brief pause so user sees final state
+        terminal.close();
     }
     std::fclose(f);
     if (trace_out_fp) std::fclose(trace_out_fp);
 
     if (diverged_at) {
-        std::cerr << "Replay diverged at event " << diverged_at
-                  << ": recorded rule '" << div_rec_head << "' score=" << div_rec_score
-                  << "; live rule '" << div_live_head << "' score=" << div_live_score
-                  << std::endl;
+        std::fprintf(stderr, "Replay diverged at event %llu: recorded rule '%s' score=%d; live rule '%s' score=%d\n",
+                     static_cast<unsigned long long>(diverged_at), div_rec_head.c_str(), div_rec_score, div_live_head.c_str(), div_live_score);
         return 3;
     }
     if (aborted && max_steps > 0 && events_processed >= max_steps) {
-        std::cerr << "Replay stopped at --max-steps " << max_steps
-                  << ", final score=" << score_live << std::endl;
+        std::fprintf(stderr, "Replay stopped at --max-steps %llu, final score=%d\n",
+                     static_cast<unsigned long long>(max_steps), score_live);
     } else if (aborted) {
-        std::cerr << "Replay aborted by user." << std::endl;
+        std::fprintf(stderr, "Replay aborted by user.\n");
     } else {
-        std::cerr << "Replay completed: " << events_processed
-                  << " events, final score=" << score_live << std::endl;
+        std::fprintf(stderr, "Replay completed: %llu events, final score=%d\n",
+                     static_cast<unsigned long long>(events_processed), score_live);
     }
 
     if (headless && !dump_screen_path.empty()) {
-        auto [par, tot] = w.getThreadingStats();
-        int parallel_pct = tot > 0 ? (100 * par / tot) : -1;
         std::wstring line = cur_cfg
-            ? zg::format_status_line(*cur_cfg, score_live,
+            ? zg::format_status_line(caption, cur_cfg->help_text, score_live,
                                      static_cast<int>(events_processed),
-                                     static_cast<int>(w.get_batch_step()),
-                                     0, parallel_pct, last_lhsa, rec_cols)
+                                     0, last_lhsa, rec_cols)
             : std::wstring();
         headless_display.set_status(line);
         zg::dump_screen_by_ext(headless_display, dump_screen_path);
@@ -716,13 +622,13 @@ int main(int argc, char *argv[]) {
     std::string config(".");
     std::string trace_path, stats_path, replay_path;
     int seed = 0;
-    int max_threads = 0;
     int replay_delay = 0;
     int screen_rows = 0, screen_cols = 0;
     std::vector<uint64_t> snapshot_steps;
     std::vector<uint64_t> mem_snapshot_steps;
     std::unordered_set<std::pair<int,int>, hash_pair> watch_cells;
     bool headless = false;
+    std::string from_path, save_path;
     std::string input_arg;
     uint64_t max_steps = 0;
     std::string dump_screen_path;
@@ -732,7 +638,7 @@ int main(int argc, char *argv[]) {
 
     auto needs_value = [&](int i) -> bool {
         if (i + 1 >= argc) {
-            std::cerr << "missing value for " << argv[i] << std::endl;
+            std::fprintf(stderr, "missing value for %s\n", argv[i]);
             return false;
         }
         return true;
@@ -742,30 +648,31 @@ int main(int argc, char *argv[]) {
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "-h" || a == "--help") {
-            std::cout <<
+            std::fputs(
                 "Usage: ./zahradnice [program] [options]\n"
                 "  program              Program path (default: current directory)\n"
                 "  --seed N             Random seed (default: time-based)\n"
-                "  --max-threads N      Worker threads (default: hardware cores)\n"
-                "  --trace PATH         Write event trace (forces single-thread)\n"
+                "  --trace PATH         Write event trace\n"
                 "  --stats PATH         Write per-rule stats summary\n"
                 "  --replay PATH        Replay a recorded trace; ignores other options\n"
                 "  --replay-delay MS    Delay between replay events (default 0)\n"
                 "  --replay-snapshot S  Comma-separated trace steps to screenshot during replay\n"
                 "  --mem-snapshot S     Comma-separated steps to dump memory[] to memsnap_step<N>.txt\n"
                 "  --trace-cell R,C[,R,C...]  Watched cells; emit `cellwrite` events into the trace\n"
+                "  --from FILE          Start from a picture (--save, or the .ansi of F12), not from the\n"
+                "                       seeds; without a program, the one in the picture\n"
+                "  --save FILE          Go on from FILE if it is there, and leave a new one at the end\n"
                 "  --screen R,C         Constrain engine to RxC viewport (≤ actual terminal)\n"
-                "  --headless           Skip ncurses init/render (engine still runs)\n"
+                "  --headless           No terminal (engine still runs)\n"
                 "  --input STR          Headless: drive engine with STR (one trigger char per byte)\n"
                 "  --input @PATH        Headless: read trigger string from PATH (whitespace stripped)\n"
                 "                       Use `~` for SPACE (raw spaces are stripped for readability).\n"
                 "  --max-steps N        Stop after N applied rules (matches trace step column)\n"
                 "  --dump-screen PATH   On exit, write final screen. PATH=`-` is stdout\n"
                 "                       (auto-detect ANSI vs plain via isatty); `-.ansi`/`-.txt`\n"
-                "                       force the format. Default in --headless mode is `-`.\n";
+                "                       force the format. Default in --headless mode is `-`.\n", stdout);
             return 0;
         } else if (a == "--seed") { if (!needs_value(i)) return 1; seed = std::atoi(argv[++i]); }
-        else if (a == "--max-threads") { if (!needs_value(i)) return 1; max_threads = std::atoi(argv[++i]); }
         else if (a == "--trace") { if (!needs_value(i)) return 1; trace_path = argv[++i]; }
         else if (a == "--stats") { if (!needs_value(i)) return 1; stats_path = argv[++i]; }
         else if (a == "--param") {
@@ -773,7 +680,7 @@ int main(int argc, char *argv[]) {
             std::string kv = argv[++i];
             size_t eq = kv.find('=');
             if (eq == std::string::npos || eq == 0) {
-                std::cerr << "--param expects NAME=VALUE" << std::endl;
+                std::fprintf(stderr, "--param expects NAME=VALUE\n");
                 return 1;
             }
             param_overrides[kv.substr(0, eq)] = kv.substr(eq + 1);
@@ -789,7 +696,7 @@ int main(int argc, char *argv[]) {
                 if (!*p) break;
                 unsigned long long v = std::strtoull(p, &endp, 10);
                 if (endp == p) {
-                    std::cerr << "bad --replay-snapshot value, expected comma-separated step numbers\n";
+                    std::fprintf(stderr, "bad --replay-snapshot value, expected comma-separated step numbers\n");
                     return 1;
                 }
                 snapshot_steps.push_back(static_cast<uint64_t>(v));
@@ -805,7 +712,7 @@ int main(int argc, char *argv[]) {
                 if (!*p) break;
                 unsigned long long v = std::strtoull(p, &endp, 10);
                 if (endp == p) {
-                    std::cerr << "bad --mem-snapshot value, expected comma-separated step numbers\n";
+                    std::fprintf(stderr, "bad --mem-snapshot value, expected comma-separated step numbers\n");
                     return 1;
                 }
                 mem_snapshot_steps.push_back(static_cast<uint64_t>(v));
@@ -823,14 +730,14 @@ int main(int argc, char *argv[]) {
                 if (!*p) break;
                 long v = std::strtol(p, &endp, 10);
                 if (endp == p) {
-                    std::cerr << "bad --trace-cell value, expected comma-separated integers (r,c,r,c,...)\n";
+                    std::fprintf(stderr, "bad --trace-cell value, expected comma-separated integers (r,c,r,c,...)\n");
                     return 1;
                 }
                 ints.push_back(static_cast<int>(v));
                 p = endp;
             }
             if (ints.size() % 2 != 0) {
-                std::cerr << "--trace-cell needs an even number of integers (r,c pairs)\n";
+                std::fprintf(stderr, "--trace-cell needs an even number of integers (r,c pairs)\n");
                 return 1;
             }
             for (size_t k = 0; k + 1 < ints.size(); k += 2) {
@@ -840,35 +747,31 @@ int main(int argc, char *argv[]) {
         else if (a == "--headless") { headless = true; }
         else if (a == "--input") { if (!needs_value(i)) return 1; input_arg = argv[++i]; }
         else if (a == "--max-steps") { if (!needs_value(i)) return 1; max_steps = std::strtoull(argv[++i], nullptr, 10); }
+        else if (a == "--from") { if (!needs_value(i)) return 1; from_path = argv[++i]; }
+        else if (a == "--save") { if (!needs_value(i)) return 1; save_path = argv[++i]; }
         else if (a == "--dump-screen") { if (!needs_value(i)) return 1; dump_screen_path = argv[++i]; }
         else if (a == "--screen") {
             if (!needs_value(i)) return 1;
             if (std::sscanf(argv[++i], "%d,%d", &screen_rows, &screen_cols) != 2
                 || screen_rows < 2 || screen_cols < 2) {
-                std::cerr << "bad --screen value, expected R,C with R,C >= 2\n";
+                std::fprintf(stderr, "bad --screen value, expected R,C with R,C >= 2\n");
                 return 1;
             }
         }
         else if (!a.empty() && a[0] == '-') {
-            std::cerr << "unknown option: " << a << std::endl;
+            std::fprintf(stderr, "unknown option: %s\n", a.c_str());
             return 1;
         } else if (!seen_positional) {
             config = a;
             seen_positional = true;
         } else {
-            std::cerr << "extra positional argument: " << a << std::endl;
+            std::fprintf(stderr, "extra positional argument: %s\n", a.c_str());
             return 1;
         }
     }
 
-    // Headless defaults: stdin → triggers, stdout → screen dump. Both
-    // gated by isatty so an interactive TTY doesn't accidentally hang
-    // (input) or get garbage-painted (output gets ANSI).
-    if (headless && input_arg.empty() && replay_path.empty()
-        && !isatty(STDIN_FILENO)) {
-        input_arg = "@-";
-    }
-    if (headless && dump_screen_path.empty()) dump_screen_path = "-";
+    // Without --replay the runner picks the defaults: they depend on the program.
+    if (headless && !replay_path.empty() && dump_screen_path.empty()) dump_screen_path = "-";
 
     if (!replay_path.empty()) {
         return run_replay(replay_path, replay_delay, snapshot_steps,
@@ -876,9 +779,12 @@ int main(int argc, char *argv[]) {
                           dump_screen_path, param_overrides);
     }
 
-    if (headless && !input_arg.empty()) {
+    if (headless) {
         zg::HeadlessOptions opts;
-        opts.config_path = resolve_program_path(config, "");
+        if (seen_positional || (from_path.empty() && save_path.empty()))
+            opts.config_path = resolve_program_path(config, "");
+        opts.from_path   = from_path;
+        opts.save_path   = save_path;
         opts.input_arg   = input_arg;
         opts.trace_path  = trace_path;
         opts.stats_path  = stats_path;
@@ -892,17 +798,19 @@ int main(int argc, char *argv[]) {
         return zg::run_headless_input(opts);
     }
 
-    if (headless) {
-        std::cerr << "--headless requires --replay, --input, or piped stdin "
-                  << "(for tick-driven programs, e.g. `printf 'B%.0s' {1..100} | ./zahradnice --headless prog`)\n";
+    if (!input_arg.empty()) {
+        std::fprintf(stderr, "--input requires --headless (live keyboard mode is the default)\n");
         return 1;
     }
 
-    if (!input_arg.empty() && !headless) {
-        std::cerr << "--input requires --headless (live keyboard mode is the default)\n";
-        return 1;
+    zg::Picture picture;
+    bool resuming = false;
+    if (!zg::load_picture(from_path, save_path, picture, resuming)) return 1;
+    if (resuming) {
+        screen_rows = picture.rows;
+        screen_cols = picture.cols;
+        if (!seen_positional) config = picture.program;
     }
-
     config = resolve_program_path(config, "");
 
     // `--param` applies to the program named on the command line and to no
@@ -911,9 +819,7 @@ int main(int argc, char *argv[]) {
     // "Parameters"); a process-wide override would silently flatten every one
     // of them to the same thing. To parameterize a child, run the child.
     const std::string initial_config = config;
-
-    // Initialize global thread pool with command-line specified max threads
-    Derivation::initializeGlobalThreadPool(max_threads);
+    if (resuming) config = picture.program;
 
     // Open instrumentation log files (no-op if flags unset)
     FILE* trace_fp = nullptr;
@@ -925,7 +831,6 @@ int main(int argc, char *argv[]) {
     if (!stats_path.empty()) {
         stats_fp = std::fopen(stats_path.c_str(), "w");
     }
-    bool trace_active = (trace_fp != nullptr);
 
     if (Mix_OpenAudio(44100, MIX_DEFAULT_FORMAT, 2, 1024) < 0) {
         //cannot initialize sounds
@@ -933,8 +838,13 @@ int main(int argc, char *argv[]) {
 
     Mix_AllocateChannels(32);
 
-    int score = 0;
-    int moves = 0;
+    struct sigaction leave = {};    // no SA_RESTART: the wait for a key must end
+    leave.sa_handler = on_hang_up;
+    sigaction(SIGHUP, &leave, nullptr);
+    sigaction(SIGTERM, &leave, nullptr);
+
+    int score = picture.score;
+    int moves = picture.moves;
     bool started = false;
 
     int actual_seed = (seed == 0) ? static_cast<int>(time(0)) : seed;
@@ -943,71 +853,59 @@ int main(int argc, char *argv[]) {
 
     int row, col;
 
-    initscr();
-    start_color();
-    raw();
-    noecho();
-    keypad(stdscr, TRUE);  // Enable function keys like F12
-    timeout(0);  // Non-blocking mode since programs start running
-    curs_set(0);
+    terminal.open();
+    Mouse mouse;
+    std::deque<Placed> clicks;  // mouse events not yet stepped
 
     Derivation w;
-    CursesDisplay display;
-    w.set_display(&display);
+    w.set_display(&terminal);
     w.set_trace_file(trace_fp);
     w.set_stats_file(stats_fp);
     if (!watch_cells.empty()) {
         if (!trace_fp) {
-            std::cerr << "warning: --trace-cell requires --trace; cellwrite events will not be emitted\n";
+            std::fprintf(stderr, "warning: --trace-cell requires --trace; cellwrite events will not be emitted\n");
         }
         w.set_watch_cells(watch_cells);
     }
     if (!mem_snapshot_steps.empty()) {
-        std::cerr << "warning: --mem-snapshot only fires during --replay; ignored in record mode\n";
+        std::fprintf(stderr, "warning: --mem-snapshot only fires during --replay; ignored in record mode\n");
     }
 
     // Compute viewport size + centering offset from --screen vs actual terminal
-    int actual_row, actual_col;
-    getmaxyx(stdscr, actual_row, actual_col);
-    int eff_row = (screen_rows > 0) ? screen_rows : actual_row;
-    int eff_col = (screen_cols > 0) ? screen_cols : actual_col;
-    if (eff_row > actual_row || eff_col > actual_col) {
-        endwin();
-        std::cerr << "--screen " << screen_rows << "," << screen_cols
-                  << " exceeds actual terminal "
-                  << actual_row << "x" << actual_col << "; resize and retry\n";
+    const int actual_row = terminal.rows(), actual_col = terminal.cols();
+    // A picture may be larger than the window on it, if its program says whom to follow.
+    int world_row = (screen_rows > 0) ? screen_rows : actual_row;
+    int world_col = (screen_cols > 0) ? screen_cols : actual_col;
+    const int eff_row = std::min(world_row, actual_row), eff_col = std::min(world_col, actual_col);
+    if (Grammar2D peek; (world_row > eff_row || world_col > eff_col)
+                        && !(resuming && peek.loadFromFile(config) && peek.follow)) {
+        terminal.close();
+        std::fprintf(stderr, "%s%d,%d, exceeds actual terminal %dx%d; resize and retry\n",
+                     (resuming ? "the picture, " : "--screen "), screen_rows, screen_cols, actual_row, actual_col);
         return 1;
     }
     int off_row = (actual_row - eff_row) / 2;
     int off_col = (actual_col - eff_col) / 2;
     w.set_render_offset(off_row, off_col);
-    clear_outside_viewport(off_row, off_col, eff_row, eff_col);
+    terminal.set_window(off_row + 1, off_col, eff_row - 1, eff_col);
+    int top = 0, left = 0;          // rows and columns of the world before the window
 
     // Trace header: tool version, seed, viewport dimensions (constrained or actual)
     if (trace_fp) {
-        fprintf(trace_fp, "# zahradnice-trace v2\n");
+        fprintf(trace_fp, "# zahradnice-trace v4\n");
         fprintf(trace_fp, "# seed=%d\n", actual_seed);
-        fprintf(trace_fp, "# screen=%d,%d\n", eff_row, eff_col);
-        fprintf(trace_fp, "# threads=1\n");  // see the thread-count pin below
+        fprintf(trace_fp, "# screen=%d,%d\n", world_row, world_col);
         // Only the overrides: this header is written before any program is
         // loaded, and an interactive session may visit several. The resolved
         // per-program vector is in the headless trace, which is what the
         // analyzers read.
         for (const auto &[name, value] : param_overrides)
             fprintf(trace_fp, "# param %s=%s\n", name.c_str(), value.c_str());
+        if (resuming) fprintf(trace_fp, "# from=%s\n", (from_path.empty() ? save_path : from_path).c_str());
     }
 
     std::string prev_config;  // For program_unload markers
-    // Stack of calling programs. A frame remembers the #program key that
-    // launched the child, so a `^…?` starting symbol in the caller can be
-    // planted with it on the way back — the caller learns which of its
-    // entries it is returning from without holding any of its own state.
-    struct Frame {
-        std::string path;
-        wchar_t key;
-    };
-    std::vector<Frame> caller_stack;
-    wchar_t pending_param = 0;  // key handed to the next start(), then spent
+    std::string came_from;  // the program just left, for the next start()
 
     // Program caching
     std::unordered_map<std::string, Grammar2D> program_cache;
@@ -1015,12 +913,39 @@ int main(int argc, char *argv[]) {
 
     bool clear = true;  // Clear on first program load
     bool err = 0;
-    bool paused = false;
+    bool paused = picture.paused;
     bool was_running = false;  // Track if we were running when switching programs
 
     std::wstring preserved_rule_lhsa;  // Preserve only display info across switches
 
+    // Programs are changed from inside: F4 puts the world aside and shows the
+    // source to programs/edit.cfg, a program like any other. See GRAMMAR.md, "Changing programs".
+    static const std::string EDITOR = "programs/edit.cfg";
+    zg::use_changes = true;
+    std::map<std::string, std::string> callers;     // who was left for whom: {caller}
+    std::string source;                             // to be shown, not run
+    // Said in place of the last rule, which a busy program would overwrite at once.
+    std::wstring notice;
+    std::chrono::steady_clock::time_point notice_ends;
+    auto tell = [&](const std::string& s) {
+        notice = from_utf8(s);
+        notice_ends = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+    };
+    auto show_source = [&](const std::string& path, const std::string& reader) {
+        std::string text;
+        Grammar2D r;
+        // One of our own that is not there yet is an empty page.
+        if (!read_file(zg::changed(path), text) && zg::change_of(path) != path) { tell("no " + path); return false; }
+        if (!r.loadFromFile(reader)) { tell("no " + reader); return false; }
+        const auto needs = zg::needs(text), has = r.world(eff_row, eff_col);
+        if (needs.first > has.first || needs.second > has.second) { tell("too large for its #world: " + path); return false; }
+        source = path;
+        return true;
+    };
+
+    std::string why;                // the program gave up
     while (config != "quit") {
+        if (!prev_config.empty() && config != prev_config && !resuming) callers[config] = prev_config;
         // Mark program transition: unload previous, load new
         if (!prev_config.empty()) {
             w.log_program_unload(prev_config, score);
@@ -1029,7 +954,7 @@ int main(int argc, char *argv[]) {
         w.log_program_load(config, score);
         prev_config = config;
 
-        std::unordered_map<wchar_t, int> elapsed_counts;  // Track elapsed counts per timing char
+        std::unordered_map<wchar_t, long long> elapsed_counts;  // Track elapsed counts per timing char
         bool success = true;
         bool quiet = false;  // last trigger applied nothing: screen is a fixed point
 
@@ -1046,25 +971,23 @@ int main(int argc, char *argv[]) {
             // Load and cache new program. Overrides reach the top-level
             // program only, so the path alone still keys the cache.
             if (config == initial_config) cfg.param_overrides = param_overrides;
+            if (callers.count(config)) cfg.param_overrides["caller"] = zg::path_from(config, callers[config]);
             if (cfg.loadFromFile(config) == false) {
-                std::cerr << "Program " << config << " not found, exiting." << std::endl;
+                // Spoilt by its own author, or not begun: to the source.
+                struct stat there;
+                const bool begun = stat(zg::changed(config).c_str(), &there) == 0;
+                if (config != EDITOR && (zg::changed(config) != config || (zg::change_of(config) == config && callers.count(config)))
+                    && show_source(config, EDITOR)) {
+                    tell(!begun ? "a new program" : cfg.load_error.empty() ? "cannot be read" : cfg.load_error);
+                    resuming = false;
+                    was_running = true;
+                    callers[EDITOR] = config;
+                    config = EDITOR;
+                    continue;
+                }
+                std::fprintf(stderr, "Program %s not found, exiting.\n", config.c_str());
                 err = 1;
                 break;
-            }
-
-            // Auto-detect thread count if not set. Recording a trace pins it
-            // to 1 -- unconditionally, so the `# threads=1` written into the
-            // header is true even of a program that asks for more. An
-            // interactive session may visit several programs, so a per-program
-            // count could not be honestly recorded in a header written once.
-            // To record a multithreaded run faithfully, use
-            // `zahradnice-headless --threads N --trace`, which resolves the
-            // count before writing its header.
-            if (trace_active) {
-                cfg.thread_count = 1;
-            } else if (cfg.thread_count == 0) {
-                cfg.thread_count = std::thread::hardware_concurrency();
-                if (cfg.thread_count == 0) cfg.thread_count = 1; // fallback
             }
 
             // Get program directory for sound path resolution
@@ -1081,8 +1004,10 @@ int main(int argc, char *argv[]) {
             }
 
             // Cache the loaded program and sounds
-            program_cache[config] = cfg;
-            sound_cache[config] = sounds;
+            if (!cfg.params.count("caller")) {
+                program_cache[config] = cfg;
+                sound_cache[config] = sounds;
+            }
         }
 
         // Initialize elapsed counts for all timing characters
@@ -1098,71 +1023,66 @@ int main(int argc, char *argv[]) {
 
         // Control key translation handled by reverse dictionary mappings
 
-        row = eff_row;
-        col = eff_col;
+        // A world brought back is as large as it was.
+        std::tie(row, col) = resuming ? std::make_pair(picture.rows, picture.cols) : cfg.world(eff_row, eff_col);
+        top = left = 0;
+        w.set_render_offset(off_row, off_col);
 
         //top row reserved as status line
         w.reset(cfg, row, col);
-        w.init(clear);
+        w.init(clear || resuming || !source.empty());
+        if (!source.empty()) {
+            std::string text;
+            read_file(zg::changed(source), text);
+            zg::put_text(text, w);
+            source.clear();
+        }
         clear = false;  // Subsequent program switches preserve state
-        w.start(pending_param);
-        pending_param = 0;
+        if (resuming) picture.put(w);
+        else w.start(came_from.empty() ? 0 : zg::entry_key(cfg, config, came_from));
+        came_from.clear();
+        resuming = false;
 
         // Restore running state after program switch
         if (was_running) {
             paused = false;
-            timeout(0);
         }
+        if (!mouse.listen(cfg.mouse)) clicks.clear();
 
-        wint_t wch = L' ';
+        wchar_t wch = L' ';
 
-        Grammar2D::Rule rule = {};  // Initialize fresh rule for each program
+        Grammar2D::Fired rule = {};  // Initialize fresh rule for each program
         // Restore preserved display info
         rule.lhsa = preserved_rule_lhsa;
 
-        auto start = std::chrono::steady_clock::now();
+        // The window goes along with the one it follows, and no further than it must.
+        auto move_window = [&]() {
+            if (w.followed() < 0) return;
+            const int r = w.followed() / col, c = w.followed() % col;
+            const int t = std::clamp(top, r - (eff_row - 1), r - 1), l = std::clamp(left, c - (eff_col - 1), c);
+            if (t == top && l == left) return;
+            top = t;
+            left = l;
+            w.set_render_offset(off_row - top, off_col - left);
+            w.redraw();
+        };
 
-        while (true) {
-            // switch programs if requested (check first)
-            if (success && rule.load && rule.sound != 0) {
-                // Look up program path from dictionary
-                auto it = cfg.program_paths.find(rule.sound);
-                if (it != cfg.program_paths.end()) {
-                    std::string new_program = it->second;
-                    // Track if we were running when switching
-                    was_running = !paused;
-                    // Push current program to stack and switch
-                    caller_stack.push_back({config, rule.sound});
-                    config = resolve_program_path(new_program, config);
-                    break;
-                }
-            }
-            // Sound playing is now handled in the rule application section
-
+        auto draw_frame = [&]() {
+            move_window();
             // print status using template system (row 0 of the centred viewport)
-            clear_status(off_row, off_col, col);
-
-            // Get threading stats
-            auto [parallel, total] = w.getThreadingStats();
-            int parallel_pct = total > 0 ? (100 * parallel / total) : -1;
+            terminal.blank(off_row, off_col, eff_col);
 
             // Render left part (template content)
-            // `{steps}` is applied rules, as it has always been: a parallel
-            // step that landed four rules counts four. It is the measure that
-            // does not move with the thread count, and matches the trace's
-            // step column and `--max-steps`. `{batches}` counts steps proper --
-            // one per trigger event that applied anything. Equal at #threads 1.
             std::wstring left_content = render_statusline(
-                score, static_cast<int>(w.get_event_step()),
-                static_cast<int>(w.get_batch_step()), moves, parallel_pct);
+                score, static_cast<int>(w.get_event_step()), moves);
 
             // Render right part (rule display)
-            std::wstring lhsa_truncated = rule.lhsa;
+            std::wstring lhsa_truncated = std::chrono::steady_clock::now() < notice_ends ? notice : rule.lhsa;
             int display_width = wcswidth(lhsa_truncated.c_str(), lhsa_truncated.length());
             if (display_width < 0) display_width = lhsa_truncated.length(); // fallback for non-printable chars
 
             // Ensure space for rule display
-            int max_left_width = col - display_width - 1;
+            int max_left_width = eff_col - display_width - 1;
             int left_display_width = wcswidth(left_content.c_str(), left_content.length());
             if (left_display_width < 0) left_display_width = left_content.length();
 
@@ -1182,46 +1102,88 @@ int main(int argc, char *argv[]) {
 
             // Display left content using wide character function
             if (max_left_width > 0) {
-                mvaddwstr(off_row, off_col, left_content.c_str());
+                terminal.print(off_row, off_col, left_content);
             }
 
             // Display right content (rule) - shift one char left to keep cursor on top row
-            if (display_width > 0 && display_width < col) {
-                int start_col = col - display_width - 1;  // Shift one position left
+            if (display_width > 0 && display_width < eff_col) {
+                int start_col = eff_col - display_width - 1;  // Shift one position left
                 if (start_col >= 0) {
-                    mvaddwstr(off_row, off_col + start_col, lhsa_truncated.c_str());
+                    terminal.print(off_row, off_col + start_col, lhsa_truncated);
+                }
+            }
+            terminal.show();
+        };
+        bool undrawn = true;
+        auto undrawn_since = std::chrono::steady_clock::now();
+        auto touch_frame = [&]() {
+            if (!undrawn) undrawn_since = std::chrono::steady_clock::now();
+            undrawn = true;
+        };
+
+        auto start = std::chrono::steady_clock::now();
+
+        while (true) {
+            // switch programs if requested (check first)
+            if (success && rule.load && rule.sound != 0) {
+                // Look up program path from dictionary
+                auto it = cfg.program_paths.find(rule.sound);
+                if (it != cfg.program_paths.end()) {
+                    std::string new_program = it->second;
+                    // Track if we were running when switching
+                    was_running = !paused;
+                    config = resolve_program_path(new_program, config);
+                    break;
+                }
+            }
+            // Sound playing is now handled in the rule application section
+
+            // Wait for a key rather than spin when there is nothing to
+            // do; a keypress still wakes us at once.
+            int sleep_ms = !clicks.empty() ? 0 : paused ? -1
+                         : idle_timeout_ms(cfg, elapsed_counts, start, quiet);
+            if (undrawn) {
+                std::chrono::duration<double, std::milli> waited =
+                    std::chrono::steady_clock::now() - undrawn_since;
+                if (frame_due(undrawn, waited.count(), sleep_ms)) {
+                    draw_frame();
+                    undrawn = false;
                 }
             }
 
-            // Sleep in wget_wch rather than spinning when there is nothing to
-            // do; a keypress still wakes us at once.
-            timeout(paused ? -1 : idle_timeout_ms(cfg, elapsed_counts, start, quiet));
-
-            int result = wget_wch(stdscr, &wch);
-            if (result == ERR) {
-                wch = ERR;
+            int key = terminal.key(sleep_ms);
+            if (key == Terminal::MOUSE) {
+                mouse.read(cfg.mouse, cfg, off_row - top, off_col - left, clicks);
+                std::erase_if(clicks, [&](const Placed& p) { return p.r <= top || p.r >= top + eff_row; });
+                key = Terminal::NONE;
             }
+            wch = key;
+            if (key != Terminal::NONE && key & Terminal::TEXT) {     // a letter, and not the key of its number
+                w.set_letter(key & ~Terminal::TEXT);
+                wch = L'?';
+            } else {
+                w.set_letter(0);
+            }
+            // A key goes ahead of queued mouse events, clocks after them.
+            Placed click = {0, -1, -1};
+            if (key == Terminal::NONE && !clicks.empty()) {
+                click = clicks.front();
+                clicks.pop_front();
+                wch = click.trig;
+            }
+            const bool placed = click.trig != 0;
 
             // Track if this was real user input (not timing event)
-            bool user_input = (result != ERR);
+            bool user_input = key != Terminal::NONE || placed;
 
             //time lapse
-            if (wch == ERR) {
+            if (!user_input) {
                 wch = 0;
                 auto stop = std::chrono::steady_clock::now();
                 std::chrono::duration<double, std::milli> duration = stop - start;
 
                 // First check interval-based timing (overdue events get priority)
-                for (const auto& [timing_char, interval] : cfg.timing_chars) {
-                    if (interval > 0) {
-                        int elapsed = static_cast<int>(duration.count() / interval);
-                        if (elapsed > elapsed_counts[timing_char]) {
-                            wch = timing_char;
-                            elapsed_counts[timing_char] = elapsed;
-                            break;
-                        }
-                    }
-                }
+                wch = next_interval_clock(cfg, elapsed_counts, duration.count());
 
                 // Only if no interval timing fired, check immediate timing.
                 // A quiet screen disarms it: it would fail again, unchanged.
@@ -1236,14 +1198,15 @@ int main(int argc, char *argv[]) {
             }
 
             // Emergency exit (ESC) - always works, bypasses all control systems
-            if(wch == 27) { // ESC key
+            if(wch == 27 || hung_up) { // ESC key, or nobody is there any more
                 config = "quit";
                 break;
             }
 
             // Global screenshot feature (F12) - always available
             // Takes both plain text and colored screenshots
-            if(wch == KEY_F(12)) {
+            if(wch == Terminal::F0 + 12) {
+                draw_frame();  // the shot reads the terminal's copy
                 // Generate timestamp-based filenames
                 std::time_t t = std::time(nullptr);
                 char timestamp_base[100];
@@ -1252,14 +1215,17 @@ int main(int argc, char *argv[]) {
                 std::string txt_filename = std::string(timestamp_base) + ".txt";
                 std::string ansi_filename = std::string(timestamp_base) + ".ansi";
 
-                bool txt_success = take_screenshot(txt_filename, false,
+                bool txt_success = take_screenshot(txt_filename,
                                                    off_row, off_col, eff_row, eff_col);
-                bool ansi_success = take_screenshot(ansi_filename, true,
-                                                    off_row, off_col, eff_row, eff_col);
+                bool ansi_success = save_picture(ansi_filename, w, config, score, moves, paused);
+
+                // And under a name that a menu can know: `load ../user/world.ansi`.
+                save_picture("user/world.ansi", w, config, score, moves, paused, callers.count(config) ? callers[config] : "");
 
                 if (txt_success || ansi_success) {
                     // Set feedback message to be displayed in next loop iteration
-                    rule.lhsa = L"Screenshot saved";
+                    tell("Screenshot saved");
+                    touch_frame();
                     // Log as event for replay parity
                     if (trace_fp) {
                         std::fprintf(trace_fp, "screenshot\t%llu\t%s\n",
@@ -1269,13 +1235,31 @@ int main(int argc, char *argv[]) {
                 }
             }
 
+            if (wch == Terminal::F0 + 4) {
+                if (!show_source(config, EDITOR)) {
+                    touch_frame();
+                } else if (!save_picture(zg::change_of(config + ".ansi"), w, config, score, moves, paused,
+                                         callers.count(config) ? callers[config] : "")) {
+                    tell("cannot write");
+                    source.clear();
+                    touch_frame();
+                } else {
+                    was_running = true;
+                    callers[EDITOR] = config;
+                    config = EDITOR;
+                    break;
+                }
+            }
+
             // Apply a single rule (counts as a step) or handle timing
             {
                 rule.sound = 0;
                 std::vector<wchar_t> applied_sounds;
-                success = w.stepMultithreaded(wch, score, &rule, &applied_sounds,
-                                              user_input ? 'k' : 't');
+                success = placed ? w.step_at(wch, click.r, click.c, score, &rule, 'm')
+                                 : w.step(wch, score, &rule, user_input ? 'k' : 't');
+                if (success && rule.sound != 0) applied_sounds.push_back(rule.sound);
                 if (success) {
+                    touch_frame();
                     // Increment moves counter only for successful user input
                     if (user_input) {
                         ++moves;
@@ -1288,36 +1272,54 @@ int main(int argc, char *argv[]) {
                         std::string action = cfg.getEngineAction(rule.sound);
                         if (action == "pause") {
                             paused = !paused;  // Toggle pause state
-                            timeout(paused ? -1 : 0);  // Set blocking or non-blocking mode
-                        } else if (action == "reset") {
-                            // Reset to top-level program from stack
-                            if (!caller_stack.empty()) {
-                                config = caller_stack[0].path;  // Top-level program
-                                caller_stack.clear();
-                            }
-                            // If stack is empty, we're already at top-level, just continue
-                            break;
                         } else if (action == "clear") {
                             // Clear screen and restart current program with its starting symbols
                             // Treat as unload+load of same path so stats reset cleanly
                             w.log_program_unload(config, score);
                             w.dump_stats_for_program(config);
                             w.log_program_load(config, score);
-                            w.init(true);  // Clear the screen
-                            w.reset(cfg, row, col);  // Re-apply starting symbols
+                            std::tie(row, col) = cfg.world(eff_row, eff_col);   // a world brought back may have had another
+                            top = left = 0;
+                            w.set_render_offset(off_row, off_col);
+                            w.reset(cfg, row, col);
+                            w.init(true);
                             w.start();  // Start the derivation
-                        } else if (action == "return") {
-                            // Pop from caller stack
-                            if (!caller_stack.empty()) {
-                                config = caller_stack.back().path;
-                                pending_param = caller_stack.back().key;
-                                caller_stack.pop_back();
+                        } else if (action.compare(0, 5, "save ") == 0 || action.compare(0, 5, "load ") == 0) {
+                            const std::string path = resolve_program_path(action.substr(5), config);
+                            const bool world = path.ends_with(".ansi");
+                            if (action[0] == 's') {
+                                const bool ok = world ? save_picture(zg::change_of(path), w, config, score, moves, paused)
+                                                      : zg::write_whole(zg::change_of(path), zg::text_of(w));
+                                tell((ok ? "saved " : "cannot write ") + zg::change_of(path));
+                                program_cache.clear();
+                                sound_cache.clear();
+                            } else if (!world) {
+                                if (show_source(path, config)) break;
+                            } else if (zg::Picture p; p.read(zg::changed(path))) {
+                                picture = p;
+                                score = p.score;
+                                moves = p.moves;
+                                was_running = !p.paused;
+                                paused = p.paused;
+                                config = p.program;
+                                if (!p.caller.empty()) callers[config] = p.caller;
+                                resuming = true;
+                                break;
                             } else {
-                                config = "quit";  // No caller to return to
+                                // No world was put aside: it begins. Nor a program: back to who wanted it.
+                                const std::string program = path.substr(0, path.size() - 5);
+                                struct stat there;
+                                const bool begun = stat(zg::changed(program).c_str(), &there) == 0;
+                                if (!begun && !callers.count(program)) { tell("no such world: " + path); continue; }
+                                config = begun ? program : callers[program];
+                                clear = true;
+                                break;
                             }
-                            break;
-                        } else if (action == "quit") {
-                            config = "quit";
+                        } else if (const std::string to = zg::leave_for(action, config, initial_config);
+                                   !to.empty()) {
+                            if (to != config) came_from = config;
+                            why = zg::quit_reason(action);
+                            config = to;
                             break;
                         }
                     }
@@ -1340,11 +1342,21 @@ int main(int argc, char *argv[]) {
                 }
             }
 
-            //refresh();
         }
     }
 
-    endwin();
+    mouse.listen({});
+    const bool saved = err || save_path.empty()
+        || save_picture(save_path, w, prev_config, score, moves, paused);
+    terminal.close();
+    if (!saved) {
+        std::fprintf(stderr, "Cannot write %s\n", save_path.c_str());
+        err = 1;
+    }
+    if (!why.empty()) {
+        std::fprintf(stderr, "%s\n", why.c_str());
+        err = 1;
+    }
 
     Mix_CloseAudio();
     Mix_Quit();

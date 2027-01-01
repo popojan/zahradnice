@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate programs/primes/03-counters.cfg -- the sieve with positional counters.
+"""Generate programs/math/primes/03-counters.cfg -- the sieve with positional counters.
 
 primes  : divisors hardcoded, magnitude = column.
 primes2 : divisor = the height of a band, unary, sum(p+1) rows.
@@ -137,7 +137,7 @@ add('#timing T 0')
 add('#transient ;|')
 add('#control Z pause')
 add('#control C clear')
-add('#control Q return')
+add('#control Q return index.cfg')
 add('#color G 2,BOLD')
 add('#color N 6')
 add('#color D 4')
@@ -273,7 +273,7 @@ add(' @@@')
 add('')
 
 path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                    '..', 'programs', 'primes', '03-counters.cfg')
+                    '..', 'programs', 'math', 'primes', '03-counters.cfg')
 with open(path, 'w') as fh:
     fh.write('\n'.join(out))
 print('wrote %s  base=%d digits=%d  %d rules'

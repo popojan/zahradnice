@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate programs/primes/05-fischer.cfg -- Fischer's real-time prime array.
+"""Generate programs/math/primes/05-fischer.cfg -- Fischer's real-time prime array.
 
     P. C. Fischer, "Generation of Primes by a One-Dimensional Real-Time
     Iterative Array", JACM 12(3) (1965) 388-394, doi:10.1145/321281.321290.
@@ -455,7 +455,7 @@ def emit(out):
     add('#timing T 0')
     add('#control Z pause')
     add('#control C clear')
-    add('#control Q return')
+    add('#control Q return index.cfg')
     add('#color G 2,BOLD')
     add('#color M 5,BOLD')
     add('#color D 7,DIM')
@@ -572,7 +572,7 @@ def main():
     out = []
     n, gl = emit(out)
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        '..', 'programs', 'primes', '05-fischer.cfg')
+                        '..', 'programs', 'math', 'primes', '05-fischer.cfg')
     with open(path, 'w') as fh:
         fh.write('\n'.join(out))
     print('wrote %s (%d lines, %d rules, %d state glyphs, %d intermediates)'

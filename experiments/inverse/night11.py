@@ -110,7 +110,7 @@ def rules11(chem):
 
 def compile_cfg11(rules, name):
     extra = gen_family.poke_rules("fs") + BUILD_STD
-    lines = [f"#!{name}", "#threads 1", "^Bul"]
+    lines = [f"#!{name}", "^Bul"]
     for r in list(gen_family.canonical(rules)) + extra:
         lines.append(gen_family.head(r))
         lines.append(gen_family.body(r))

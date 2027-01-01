@@ -310,7 +310,7 @@ def bootstrap(allele, glyph, ring, density=2, trig="b"):
 def assemble(name, init_lines, groups, extra=()):
     """cfg text + replay imap from [(heads_with_writes, body), ...];
     extra = plain gen_family rules (harness law), appended verbatim."""
-    lines = [f"#!{name}", "#threads 1"] + list(init_lines)
+    lines = [f"#!{name}"] + list(init_lines)
     emis = []
     for heads, body in groups:
         for h, _w in heads:

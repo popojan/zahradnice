@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate programs/primes/02-bands.cfg -- Eratosthenes with no divisor baked in.
+"""Generate programs/math/primes/02-bands.cfg -- Eratosthenes with no divisor baked in.
 
 Every rule here is divisor-agnostic.  What a divisor IS lives on the screen as
 matter: a band of p+1 rows between two mirror lines, holding one token that
@@ -129,7 +129,7 @@ add('#timing T 3')
 add('#transient Q')
 add('#control Z pause')
 add('#control C clear')
-add('#control Q return')
+add('#control Q return index.cfg')
 add('#color G 2,BOLD')
 add('#color M 4,BOLD')
 add('')
@@ -246,7 +246,7 @@ add(' @@@')
 add('')
 
 path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                    '..', 'programs', 'primes', '02-bands.cfg')
+                    '..', 'programs', 'math', 'primes', '02-bands.cfg')
 with open(path, 'w') as fh:
     fh.write('\n'.join(out))
 print('wrote %s (%d lines, %d rules)'

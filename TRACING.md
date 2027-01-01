@@ -11,8 +11,7 @@ behaviour, or study which rules dominate a program's runtime cost.
 ./zahradnice [program] [options]
   program              Program path (default: current directory)
   --seed N             Random seed (default: time-based)
-  --max-threads N      Worker threads (default: hardware cores)
-  --trace PATH         Write event trace (forces single-thread)
+  --trace PATH         Write event trace
   --stats PATH         Write per-rule stats summary
   --replay PATH        Replay a recorded trace; ignores other options
   --replay-delay MS    Delay between replay events (default 0)
@@ -20,7 +19,7 @@ behaviour, or study which rules dominate a program's runtime cost.
   --mem-snapshot S     Comma-separated steps to dump memory[] to memsnap_step<N>.txt
   --trace-cell R,C[,...]  Watched cells; emit `cellwrite` events into the trace
   --screen R,C         Constrain engine to RxC viewport (≤ actual terminal)
-  --headless           Skip ncurses init/render. See HEADLESS.md.
+  --headless           No terminal. See HEADLESS.md.
   --input STR | @PATH  Headless: trigger sequence (one byte per event; `~`=SPACE)
   --max-steps N        Stop after N applied rules (matches trace step column)
   --dump-screen PATH   On exit, write final screen. PATH=`-` is stdout
@@ -34,15 +33,9 @@ is running. The trace file is plain-text, tab-separated; one event per line.
 ## Recording
 
 ```
-./zahradnice programs/tetris/index.cfg --seed 42 \
+./zahradnice programs/games/tetris/index.cfg --seed 42 \
   --trace /tmp/tetris.log --stats /tmp/tetris.stats
 ```
-
-Setting `--trace` automatically forces `thread_count = 1`. Single-threading
-is required for replay determinism (parallel rule firing involves
-thread-scheduling non-determinism that cannot be reproduced). Authors of
-continuous-tick simulations who want full parallelism should record without
-`--trace`.
 
 Press F12 at any point during recording to drop a screenshot checkpoint;
 both the screenshot files (`.txt` + `.ansi`) are saved and a `screenshot`
@@ -52,10 +45,9 @@ event is logged into the trace.
 
 Header (always at top of file):
 ```
-# zahradnice-trace v3
+# zahradnice-trace v4
 # seed=42
 # screen=24,80
-# threads=1
 ```
 
 Then events, one per line:
@@ -65,17 +57,16 @@ Then events, one per line:
 | `program_load`   | step, score, path |
 | `program_unload` | step, score, path |
 | `program_exit`   | step, score |
-| `apply`          | step, score, src, trig, lhs, idx, ro, co, src_line, head, batch |
+| `apply`          | step, score, src, trig, lhs, idx, ro, co, src_line, head |
 | `screenshot`     | step, basename |
 
 Columns are tab-separated. Apply lines:
 
-- **step** — monotonic counter, one per applied **rule**. For a confluent
-  program the total is the same however many threads ran it, which is what
-  makes it comparable across runs — and is exactly why it cannot delimit a
-  multi-rule step. See **batch**. Surfaced as `{steps}` in a `#!` template.
+- **step** — monotonic counter, one per applied rule. Surfaced as `{steps}`
+  in a `#!` template.
 - **score** — score immediately after this event applied
-- **src** — `k` if triggered by user keypress, `t` if by timing tick
+- **src** — `k` if triggered by user keypress, `t` if by timing tick,
+  `m` if by the mouse
 - **trig** — the trigger character that caused rule lookup (a key, a
   timing char, or `?` for wildcard)
 - **lhs** — the LHS non-terminal of the matched rule
@@ -87,23 +78,8 @@ Columns are tab-separated. Apply lines:
 - **head** — the rule's authored `=...` line (the same identifier the
   status bar shows for "last applied rule"); makes each line
   self-readable without consulting the stats file
-- **batch** — monotonic counter, one per **step**: one trigger event that
-  applied anything, whatever the batch size. Consecutive lines sharing a batch
-  were applied together by a single trigger, which is what lets replay feed
-  that trigger once and expect the whole batch. At `#threads 1` it advances
-  with **step**; above it, `step/batch` is the mean batch size. It trails
-  `head` so that analyzers indexing columns positively are unaffected.
-  Surfaced as `{batches}` in a `#!` template
 
-Trace format is versioned in the header; replay reads v3 only and rejects
-anything else with a message. v3 added `# threads=N` and the `batch` column.
-
-`# threads=N` is part of a run's identity, not a performance note: the
-multi-rule gate decides how many rules may co-fire per step, so a seed
-reproduces a trajectory only at the thread count that produced it (an
-experiment measured the contact process's effective lambda_c moving with it —
-survival at 0.4375: 14% -> 0% for N 1->8). Replay re-derives at the recorded
-count.
+Trace format is versioned in the header; replay reads v4.
 
 The `(lhs, idx)` pair uniquely identifies a rule within the currently-loaded
 program. The preceding `program_load` line tells you which program owns
@@ -112,7 +88,7 @@ those indices.
 ## Stats format
 
 ```
-# program  programs/tetris/level-02.cfg
+# program  programs/games/tetris/level-02.cfg
 # applied  applicable  considered  reward  rule_key  lhs  idx  src_line  ctx  ctxrep  head  rhs_preview
 4221       4221        4221        0       T         H    7    842       ~    ~       ==HfH77       HH...
 ...
@@ -125,8 +101,8 @@ explosions and lottery-loser rules at a glance.
 - **applied** — times this rule actually fired and committed
 - **applicable_locs** — total dry-run successes (sum across all positions
   per call)
-- **considered** — total dry-run evaluations (rule was eligible for the
-  trigger key)
+- **considered** — total match attempts (rule was eligible for the trigger key,
+  and the character the index looks at did not rule it out)
 - **reward, rule_key, lhs, idx, ctx, ctxrep** — header fields of the rule
 - **src_line** — line number in the source `.cfg` (jump straight to it
   in your editor)
@@ -144,13 +120,13 @@ or a stats line looks suspect and you want to know exactly which
 screen cells the rule reads vs writes.
 
 ```
-./zahradnice-check explain programs/tetris/tetris.cfg --line 935
+./zahradnice-check explain programs/games/tetris/tetris.cfg --line 935
 ```
 
 Output:
 
 ```
-=== rule at programs/tetris/tetris.cfg:935 ===
+=== rule at programs/games/tetris/tetris.cfg:935 ===
   head     = ==vT~70
   lhs      = 'v'   (anchor char this rule rewrites)
   trigger  = 'T'
@@ -232,8 +208,7 @@ the engine.
 
 Replay re-feeds the recorded trigger sequence to the engine; normal rule
 selection runs against the fresh state. With both RNGs seeded
-(`srand` + `srandom`) from the trace header and single-thread enforced
-during recording, the deterministic engine produces a bit-identical
+(`srand` + `srandom`) from the trace header, the deterministic engine produces a bit-identical
 trajectory until something in its logic actually changes.
 
 Press ESC to abort replay early. The replay renders into a virtual viewport
@@ -293,7 +268,7 @@ under specific multi-row clear configurations. The bug-hunting workflow:
 ```
 git checkout known-good
 make zahradnice-size
-./zahradnice programs/tetris/index.cfg --seed 17 --trace baseline.log
+./zahradnice programs/games/tetris/index.cfg --seed 17 --trace baseline.log
 # play through several line-clears, including the suspicious case
 # ESC out
 ```
@@ -324,7 +299,7 @@ Pipe it through `--explain` to decode what cells the rule reads and
 writes:
 
 ```
-./zahradnice-check explain programs/tetris/tetris.cfg --line 1842
+./zahradnice-check explain programs/games/tetris/tetris.cfg --line 1842
 ```
 
 From there, the trace events around step 1842 show what state the
@@ -355,7 +330,6 @@ Replay is bit-exact when:
   metadata; rule-selection logic is unchanged).
 - The trace header's `seed` and `screen` are honoured by replay (they
   are, automatically).
-- Recording was made with `--trace` (forces single-thread).
 
 Replay is *informatively divergent* when:
 
@@ -371,10 +345,6 @@ old and new behaviour diverged, with rule heads and scores side by side.
 
 - **No audio in replay.** SDL mixer is not initialised in replay mode;
   visual-only.
-- **Multi-threaded recordings are not supported.** Recording with
-  `--max-threads N > 1` and no `--trace` is fine for performance, but
-  replay always runs single-threaded; multi-threaded sessions can't be
-  faithfully reproduced.
 - **Engine-action rules are re-applied via normal rule selection.**
   `clear`/`pause`/`return`/`quit` engine actions execute on replay as
   they did originally. The trace's `program_load`/`program_unload`

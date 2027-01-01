@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Greedy closed-loop steering of programs/life-steer.cfg via
+"""Greedy closed-loop steering of programs/living/life-steer.cfg via
 deterministic prefix replay (research-rl-ai.md §9, step 3).
 
 No engine changes: relies on --seed determinism under forced
@@ -24,7 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / "zahradnice"
-CFG = ROOT / "programs" / "life-steer.cfg"
+CFG = ROOT / "programs" / "living" / "life-steer.cfg"
 ACTIONS = "Twasde"  # T = do nothing this slot
 
 

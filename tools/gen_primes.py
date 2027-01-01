@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate programs/primes/01-eratosthenes.cfg -- Sieve of Eratosthenes.
+"""Generate programs/math/primes/01-eratosthenes.cfg -- Sieve of Eratosthenes.
 
 Spatial encoding: the magnitude of a natural number IS its screen column.
 Row 1 is the number line, row d (2..DMAX) is the comb of divisor d.
@@ -149,7 +149,7 @@ add('#help Eratosthenes: divisors live in the rules   space=pause  c=restart  q=
 add('#timing T 10')
 add('#control Z pause')
 add('#control C clear')
-add('#control Q return')
+add('#control Q return index.cfg')
 add('#color G 2,BOLD')
 add('#color K 0,BOLD')
 add('')
@@ -243,7 +243,7 @@ add(' @@@')
 add('')
 
 path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                    '..', 'programs', 'primes', '01-eratosthenes.cfg')
+                    '..', 'programs', 'math', 'primes', '01-eratosthenes.cfg')
 with open(path, 'w') as fh:
     fh.write('\n'.join(out))
 print('wrote %s (%d lines)' % (os.path.normpath(path), len(out)))

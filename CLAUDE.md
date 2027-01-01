@@ -11,23 +11,25 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 **Primary build targets:**
 - `make` or `make zahradnice-speed` - Speed-optimized build (-O3)
 - `make zahradnice-size` - Size-optimized build (-Os with aggressive stripping)
-- `make install` - Creates release package with compressed programs
+- `make release` - Packs `release/zahradnice.tar.gz` (the binary as built, every tracked program of `programs/`, `demos/`, `experiments/`)
 - `make soko` - Downloads and processes Sokoban levels from web
 
 **Running programs:**
 - `./zahradnice` - Starts with default menu program
-- `./zahradnice programs/snake.cfg` - Run specific program
-- `./zahradnice programs/life.cfg 42` - Run with specific seed for deterministic behavior
+- `./zahradnice programs/games/snake` - Run specific program
+- `./zahradnice programs/living/life.cfg --seed 42` - Run with specific seed for deterministic behavior
 
-**Dependencies:** C++14, ncurses, SDL2_mixer, zlib
+**Dependencies:** C++20, SDL2_mixer, zlib
 
 **No formal test suite** - testing relies on manual execution of demo programs.
 
 ## Architecture
 
 **Core Components:**
-- `src/zahradnice.cpp` - Main game loop with ncurses terminal interface, handles SDL2_mixer initialization, timing (B/M/T steps), and user input processing
-  - The loop sleeps inside `wget_wch` instead of polling: `idle_timeout_ms()` returns
+- `src/zahradnice.cpp` - Main game loop, handles SDL2_mixer initialization, timing (B/M/T steps), and user input processing
+  - `src/terminal.cpp` is the terminal: a cell buffer of which only differences are sent, keys and mouse decoded.
+    ANSI/xterm codes and UTF-8 only, no terminfo; key numbers are those of curses, programs use them as triggers.
+  - The loop sleeps inside `Terminal::key` instead of polling: `idle_timeout_ms()` returns
     `0` while an immediate (`#timing <c> 0`) trigger is armed, the ms until the next
     interval timing otherwise, `-1` when only a key can wake it. An immediate trigger
     is disarmed once it applies nothing — applicability is a function of the screen
@@ -66,21 +68,23 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 **Program locations:**
 - `/programs/` - Main game collection (~50+ programs)
 - `/programs/<name>/` - A collection: `index.cfg` is its submenu, siblings are the
-  programs it launches (`sokoban`, `primes`). A submenu uses `#control Q return`,
-  so `q` always goes one level up; only the top-level menu quits.
+  programs it launches (`games`, and within it `sokoban`). There is no call stack: every program
+  names the menu it belongs under, `#control Q return ../index.cfg`, so `q` always goes
+  one level up; the top-level menu quits (its branches: `games/`,
+  `places/`, `living/`, `math/`, their menus all by `tools/gen_menu.py`), and so does the program given on the command line.
   Menus are **persistent**: they declare `^<default><v><h>?`, and on a `return` the
-  engine plants the `#program` key of the entry that was launched there instead of
+  engine plants the `#program` key of the program just left there instead of
   the default (see GRAMMAR.md, "Caller-supplied starting symbols"). One decode rule
   per entry turns that key into the frame anchor plus the cursor's row, so quitting
   a program lands back on its own entry — at any depth, with no state in the menu.
 - `/experiments/index.cfg` - Submenu over a curated few of the research programs,
-  reached from the main menu as **Evolution**. The programs stay where their papers
+  reached from the Living menu as **Evolution**. The programs stay where their papers
   and result docs link them; only an index and a `q`-triggered return rule were added,
   so no derivation changed. A research program keeps its own `#!` because its counter
   is named (`pop=`, `grains=`, `births=`, `reward=`) — it gains `{help}` rather than
   losing the template.
 - `/programs/archived/` - Retired programs, kept but not menu-reachable
-- `/demos/` - Tutorial and demonstration programs
+- `/demos/` - The smallest programs, to be read (`demos/index.cfg`, in the menu); `story/` is the story
 
 ## Key Controls
 
@@ -95,7 +99,7 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 1. Programs load paused by default - use SPACE to start
 2. Test changes by pressing `x` to reload current program
 3. Use manual stepping (B/M/T) to debug rule applications
-4. Check audio assets in `/sounds/` directory structure
+4. Sounds: `demos/12-sounds.cfg` has those in use
 5. Compressed programs (`.cfg.gz`) are used in release builds
 
 **Grammar debugging:**
@@ -104,9 +108,8 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 - Z-order determines visual layering (higher values in front)
 
 **Audio integration:**
-- Define sounds with `#=<key><path/to/file.wav>` dictionary entries
+- Define sounds in words, `#sound <key> sine 2240 14 + noise 6000 8` (GRAMMAR.md, "Sounds"; `src/synth.cpp`)
 - Reference in rule headers as sound character
-- Audio files organized in `/sounds/bass/`, `/sounds/piano/`, `/sounds/vsup/`
 
 ## Key Data Structures
 
@@ -117,18 +120,26 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 - `dict` - Dictionary for sound paths, colors, and timing definitions
 
 **Derivation class (`grammar.h:90-129`):**
-- `x` - Map from (row,col) coordinates to characters representing current screen state (non-terminals only)
 - `memory` - Array for local state storage used by advanced programs
-- `screen_chars` - Flat `wchar_t` array indexed by `r*col + c`, redundantly mirroring the displayed character at every cell. Read in `apply_impl` for every context-match. Introduced to avoid mutex contention on curses reads from worker threads, but is also the architectural reason single-threaded rule matching is fast: every dry-run match becomes an O(1) array index instead of a curses round-trip or `x` map lookup. The cost that dominates is the *match* phase, not the post-match one: `gatherApplicableRules` / `step` are fully serial, and before the rule index below they dry-ran every rule of a family at every anchor on screen — measured at 8018 dry-runs per applied rule for `programs/primes/06-umeo.cfg`.
+- `screen_chars` - Flat `wchar_t` array indexed by `r*col + c`, the displayed character at every cell, and the only
+  list of symbols there is: anchors are found in it (a blank is never one), and every match reads it.
+- A body is a drawing only until it is loaded: `Grammar2D::compile` turns it into `reads` and `writes`, offsets from the
+  anchor. `@ & % ~ *`, both directions and field 6 mean nothing after that; new body syntax belongs there, not in the matcher.
+- Incremental matching (`step_incremental`, `active_for`): the applicable set per trigger is kept between steps and
+  repaired only where a write matters: a cell that went from x to y concerns only rules that name x or y at that offset
+  (`Active::readers`). A Fenwick tree over cell weights makes the draw logarithmic. Trace-identical to the
+  scan (`tests/matcher.py`). The scan survives only as `zahradnice-headless --scan` and for `--stats`.
+- Placed triggers: `step_at(key, r, c)` is one step restricted to the anchors of a `#grid` tile; `#mouse` events and
+  headless `@R,C;` use it, traced with src `m`. The interactive loop draws in 16 ms frames (`frame_due`), not per step.
 - Rule matching is indexed, in `Derivation`:
   - `anchors_for(key)` caches which characters a trigger can rewrite (it used to be rebuilt from every rule on every step).
-  - Each `Rule` carries a **probe**: the first LHS cell that pins an exact character, as an offset from the anchor.
-    A bare `@@@` body, or one whose cells are all `!` / `%` / any-ctx, pins nothing (`probe_ch == 0`) and is always tried.
-  - `rules_for(anchor, key)` buckets a family by the character its probe pins, keeping rules that pin a different cell
-    (or nothing) in `others`. Both lists are ascending and are merged, so candidates arrive in plain scan order —
-    the derivation is byte-identical to the unindexed scan for a given seed. Measured 4–11x fewer dry-runs, 1.03–2.5x wall clock.
-- Threading helps when work is measured in applied rules rather than trigger events: 06-umeo is ~2.4x faster at 4 threads.
-  Feeding a fixed oversized trigger count hides this, because every trigger after the program settles still pays a full scan.
+  - `reads[1]` pins an exact character if any cell of the rule does. `rules_for(anchor, key)` buckets a family by it,
+    keeping rules that pin a different cell (or nothing) in `others`. Both lists are ascending and are merged, so
+    candidates arrive in plain scan order.
+- `src/picture.cpp`: `--save` / `--from`, a derivation as an ANSI picture. The screen, what `$` would restore, and the
+  program's name are the whole state; anything new that a rule can feel has to be in it (`tests/picture.py`).
+- One rule per step, always. Multi-rule steps (`#threads`) were removed: slower after incremental matching, and they
+  shifted the dynamics. Tag `nights-1.0` has the old engine.
 - Grid-based 2D transformation system with color support
 
 ## Special Files
@@ -137,6 +148,6 @@ Zahradnice is a terminal-based game engine that uses Type-0 grammars as a domain
 - `README.md` - Project overview and program descriptions  
 - `plosinovka.cfg` - Example complex program demonstrating advanced features
 - `programs/index.cfg` - Default startup program that provides program selection interface
-- `programs/primes/` - Six sieves, each moving the divisor further out of the rule
+- `programs/math/primes/` - Six sieves, each moving the divisor further out of the rule
   set; `05-fischer` and `06-umeo` are real-time cellular automata (see `tools/gen_primes*.py`)
 - `demos/` - Simple tutorial programs for learning the grammar language

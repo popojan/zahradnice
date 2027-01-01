@@ -21,7 +21,7 @@ The engine runs without a terminal; you can drive and observe everything yoursel
 2. **Run one-shot**: `./zahradnice --headless --seed 42 --input "TTTTaTT" prog.cfg` — one byte per event; keypress and timing triggers are fed uniformly (a byte `T` fires trigger `T` whether or not `#timing` declares it; `#timing` matters for live-mode auto-firing). `~` in the input string means SPACE. `--input @file` reads a whitespace-stripped script.
 3. **Read the final screen** from stdout (`--dump-screen -` is the headless default; `-.txt` forces plain text), or `--max-steps N` to stop mid-run.
 4. **Record what happened**: add `--trace t.log` (every applied rule: step, lhs, per-lhs rule idx, anchor row/col, source line, head) and `--stats s.txt` (per-rule applied/applicable/considered — surfaces never-firing and lottery-loser rules at a glance). See `TRACING.md`.
-5. **Determinism**: `--seed N` + `#threads 1` (or `--trace`, which forces single-thread) makes runs bit-reproducible. `--screen R,C` pins geometry (playfield is rows 1..R−1 × C cols; row 0 is the status line).
+5. **Determinism**: `--seed N` makes runs bit-reproducible. `--screen R,C` pins geometry (playfield is rows 1..R−1 × C cols; row 0 is the status line).
 
 Live-mode notes when a human does run it: programs load **unpaused** (SPACE only works if wired to `#control <c> pause`); F12 dumps `screenshot_*.txt/.ansi`; ESC always exits.
 
@@ -33,6 +33,9 @@ Live-mode notes when a human does run it: programs load **unpaused** (SPACE only
 | `./zahradnice-check why CFG --screen FILE --trigger K` | dynamic no-fire diagnostics: why a rule does/doesn't match against an actual screen dump |
 | `--trace` + `--replay t.log` | deterministic replay with divergence detection; `--replay-snapshot S` screenshots at step S |
 | `make test` / `make update-tests` | golden tests: `tests/<prog>/*.input` driven through `zahradnice-headless`, dumps diffed against `.expected` |
+| `tools/sweep.py CFG INPUT --seeds N --expect o=1` | many random runs, tally of characters *with colours* on the final screens; finds stains and lost or doubled pieces |
+| `tools/shot.py CFG -k KEYS -o OUT.png` | what it looks like in a real terminal; look before calling it done |
+| `--until CHARS` (headless) | feed a trigger until nothing applies, instead of thousands of ticks |
 | `make zahradnice-headless` | 76 KB curses/SDL-free binary for CI and scripted runs |
 
 For experiments that need trust in numbers, the house pattern is **exact accounting**: reconstruct state from the trace in a script and diff against `--dump-screen` every run (reference implementation: `experiments/inverse/analyzers.py`).
@@ -59,7 +62,7 @@ Hand-write up to roughly a dozen rules. Beyond that (piece rotations, direction 
 
 ## Sound, colour, programs
 
-- `#sound <c> path.wav` before referencing `<c>` in header field S; assets under `sounds/`.
+- `#sound <c> sine 2240 14 + noise 6000 8` before referencing `<c>` in header field S; sounds are told in words, see GRAMMAR.md.
 - Colours 0–7 (bg 8 = transparent, reads saved cell background); aliases via `#color <c> <digit>[,BOLD|DIM]`.
 - Field S resolution order: `#program` → `#control` → sound.
 
@@ -78,7 +81,7 @@ When authoring friction occurs — a silent failure that cost real time, a tool 
 
 ## Reference programs
 
-For shape and idiom: `programs/snake/snake.cfg` (sprite-shift, grow-tail), `programs/life.cfg` (neighbour counting via context cells), `programs/tetris/tetris.cfg` (large hand-written program; generated counterpart via `src/gen/tetris_gen.cpp`), `demos/` (minimal teaching programs). Exception: if the user frames a task as a from-scratch exercise, do **not** read reference programs first — the friction signal is the point of the exercise.
+For shape and idiom: `programs/games/snake/snake.cfg` (sprite-shift, grow-tail), `programs/living/life.cfg` (neighbour counting via context cells), `programs/games/tetris/tetris.cfg` (large hand-written program; generated counterpart via `src/gen/tetris_gen.cpp`), `demos/` (minimal teaching programs). Exception: if the user frames a task as a from-scratch exercise, do **not** read reference programs first — the friction signal is the point of the exercise.
 
 ## Out of scope
 

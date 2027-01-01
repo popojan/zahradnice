@@ -96,7 +96,8 @@ def screenshot(child, cwd):
     One press has to be enough: a sleeping loop must still answer its
     keyboard, and that is half of what this test is about."""
     for stale in os.listdir(cwd):
-        os.remove(os.path.join(cwd, stale))
+        if os.path.isfile(os.path.join(cwd, stale)):        # user/ stays
+            os.remove(os.path.join(cwd, stale))
     child.press(F12)
     for _ in range(40):
         time.sleep(0.1)

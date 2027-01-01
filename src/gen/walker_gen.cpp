@@ -22,7 +22,7 @@ static const std::string frame_B = R"( ___
 
 int main() {
     std::cout
-        << "#! walker {parallel}\n"
+        << "#! walker\n"
         << "#help walker: idle bob - SPACE pause - ESC quit\n"
         << "#timing T 600\n"
         << "#control ~ pause\n"

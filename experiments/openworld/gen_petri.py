@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate programs/petri.cfg — the open world as a toy.
+"""Generate programs/living/petri.cfg — the open world as a toy.
 
 Top-down dish, true gated mechanics: a logical cell is two columns
 [matter|law]. Every species rule is gated on the species' law glyph
@@ -38,7 +38,7 @@ Run: python3 experiments/openworld/gen_petri.py
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE.parents[1] / "programs" / "petri.cfg"
+OUT = HERE.parents[1] / "programs" / "living" / "petri.cfg"
 
 EPS_W = "0.02"
 SEEDS = {"blaze": ("R", "a", "1"), "fern": ("F", "b", "2"),
@@ -108,7 +108,6 @@ L += [
     "# law (p, leaves fossils). Plankton motes drop food pellets.",
     "#help Petri | wasd+cross acts right of it: x=smite f=feed"
     " 1234=plant | o/p=wound r=restart q=back",
-    "#threads 1",
     "#grid 2 1",
     "#transient +",
     "#timing i 0",

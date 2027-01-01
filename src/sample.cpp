@@ -1,7 +1,14 @@
 #include "sample.h"
+#include "synth.h"
+
+static Mix_Chunk* load(const std::string& sound) {
+    if (!zg::is_tone(sound)) return Mix_LoadWAV(sound.c_str());
+    const std::string wav = zg::tone_wav(sound);
+    return Mix_LoadWAV_RW(SDL_RWFromConstMem(wav.data(), static_cast<int>(wav.size())), 1);
+}
 
 sample::sample(const std::string &path, int volume)
-    : chunk(Mix_LoadWAV(path.c_str()), Mix_FreeChunk) {
+    : chunk(load(path), Mix_FreeChunk) {
     if (!chunk.get()) {
         // LOG("Couldn't load audio sample: ", path);
     }

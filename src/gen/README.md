@@ -333,7 +333,7 @@ react to scenery in flight (then it's a more complex state machine,
 not a tunnel).
 
 **Pitfall reference.** §5 of `GRAMMAR-pitfalls.md`. The original
-`programs/tetris/tetris.cfg` rule `==^T$78-` (line 958) is the
+`programs/games/tetris/tetris.cfg` rule `==^T$78-` (line 958) is the
 canonical implementation; this recipe is the genlib-vocabulary form.
 
 ---

@@ -183,7 +183,7 @@ def _pool_init(workdir_str, ctx):
 def probe_init(workdir):
     cfg = workdir / "probe.cfg"
     cfg.write_text(
-        "#!probe\n#threads 1\n^Au*\n^αl*\n^Zll\n==zzz\n@@@\n")
+        "#!probe\n^Au*\n^αl*\n^Zll\n==zzz\n@@@\n")
     dump = workdir / "probe.txt"
     run_engine(cfg, 1, "q", workdir / "probe.trace", dump)
     return tuple(analyzers.parse_dump(dump, ROWS, RING))
