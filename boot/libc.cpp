@@ -541,13 +541,17 @@ int fprintf(FILE *__restrict f, const char *__restrict form, ...) {
     va_end(args);
     return n;
 }
+int vsnprintf(char *__restrict to, size_t n, const char *__restrict form, va_list args) noexcept {
+    const std::string s = format(form, args);
+    if (n) { const size_t k = s.size() < n ? s.size() : n - 1; memcpy(to, s.data(), k); to[k] = 0; }
+    return static_cast<int>(s.size());
+}
 int snprintf(char *__restrict to, size_t n, const char *__restrict form, ...) noexcept {
     va_list args;
     va_start(args, form);
-    const std::string s = format(form, args);
+    const int done = vsnprintf(to, n, form, args);
     va_end(args);
-    if (n) { const size_t k = s.size() < n ? s.size() : n - 1; memcpy(to, s.data(), k); to[k] = 0; }
-    return static_cast<int>(s.size());
+    return done;
 }
 int swprintf(wchar_t *__restrict to, size_t n, const wchar_t *__restrict form, ...) noexcept {
     va_list args;

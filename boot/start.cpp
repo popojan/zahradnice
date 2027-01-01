@@ -10,6 +10,7 @@ efi_file *root;
 
 int main(int, char **);
 void release_memory();
+int probe();
 
 // The firmware promises 128 kB of stack; the engine was written for 8 MB.
 static constexpr u64 STACK = 1 << 20;
@@ -28,7 +29,7 @@ on_stack:
 )");
 
 // `boot.args` on the stick holds what would stand on the command line, a run
-// per line; `poweroff` alone switches off. This is how the tests drive us.
+// per line; `poweroff` alone switches off, `probe` looks around. This is how the tests drive us.
 static std::vector<std::vector<std::string>> runs() {
     std::string text;
     if (!read_file("boot.args", text)) text = "programs/index.cfg";
@@ -60,6 +61,7 @@ extern "C" efi_status efi_main(efi_handle image, efi_system *system) {
     if (EFI_ERROR(system->boot->allocate_pages(0, 2, STACK / 4096, &stack))) return 1;
     int result = 0;
     for (auto &words : runs()) {
+        if (words[0] == "probe") { probe(); continue; }
         if (words[0] == "poweroff") system->runtime->reset(RESET_SHUTDOWN, 0, 0, nullptr);
         std::vector<char *> argv = {const_cast<char *>("zahradnice")};
         for (auto &w : words) argv.push_back(w.data());

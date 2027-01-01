@@ -27,6 +27,7 @@ sudo dnf install clang lld mtools qemu-system-x86-core qemu-ui-gtk
 make -C boot            # build/esp: what belongs on the stick
 make -C boot run        # in a window
 make -C boot test       # traces and screens against those of Linux
+make -C boot probe      # the same, and it begins with a report to probe-*.txt
 make -C boot hello      # what the firmware has to offer, in the place of zahradnice
 ```
 
@@ -40,6 +41,7 @@ The first build downloads GNU Unifont (SIL Open Font License), of which some 460
 | `libc.cpp` | the functions of C the engine calls, on the services of UEFI |
 | `libcxx.cpp` | what libstdc++ keeps out of its headers |
 | `terminal.cpp` | the class `Terminal` of `src/` on the framebuffer |
+| `probe.cpp` | a report of screens, mouse, graphics and sound cards |
 | `tables.cpp`, `font.py` | run while building: prime numbers, widths of characters, glyphs |
 | `include/` | two headers in place of those of the system |
 | `efi.h`, `hello.c` | UEFI written out by hand, and the smallest program on it |

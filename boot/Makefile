@@ -1,6 +1,7 @@
 # make -C boot        builds build/esp, which is what belongs on the stick
 # make -C boot run    boots it in QEMU (run-text: in this terminal, leave with Ctrl-a x)
 # make -C boot test   the engine without a system against the one on Linux
+# make -C boot probe  the same as plain, and it begins with a report to probe-*.txt
 # make -C boot hello  what the firmware has to offer, in the place of zahradnice
 QEMU ?= qemu-system-x86_64
 OVMF ?= /usr/share/edk2/ovmf
@@ -27,9 +28,9 @@ all: build/zahradnice.efi files
 	@mkdir -p $(dir $(BOOT))
 	cp $< $(BOOT)
 
-build/zahradnice.efi: $(RUNTIME) build/terminal.o $(ENGINE:%=build/src/%.o) build/src/cells.o build/src/sample.o build/src/zahradnice.o
+build/zahradnice.efi: $(RUNTIME) build/probe.o build/terminal.o $(ENGINE:%=build/src/%.o) build/src/cells.o build/src/sample.o build/src/zahradnice.o
 	$(LINK) -o $@ $^
-build/headless.efi: $(RUNTIME) $(ENGINE:%=build/src/%.o) build/src/headless_main.o
+build/headless.efi: $(RUNTIME) build/probe.o $(ENGINE:%=build/src/%.o) build/src/headless_main.o
 	$(LINK) -o $@ $^
 build/hello.efi: build/hello.o
 	$(LINK) -o $@ $^
@@ -64,6 +65,11 @@ files:
 	cd .. && git ls-files -z -- 'programs/*.cfg' 'demos/*.cfg' 'experiments/*.cfg' | \
 		grep -zv archived | xargs -0 cp --parents -t boot/build/esp
 	cp -r stick/. build/esp/
+	@rm -f build/esp/boot.args
+
+# The report goes to the stick, then the menu starts.
+probe: all
+	printf 'probe\nprograms/index.cfg\n' > build/esp/boot.args
 
 hello: build/hello.efi files
 	@mkdir -p $(dir $(BOOT))
@@ -91,5 +97,5 @@ test: build/headless.efi
 clean:
 	rm -rf build
 
-.PHONY: all files hello run run-text test clean
+.PHONY: all files hello probe run run-text test clean
 .DELETE_ON_ERROR:

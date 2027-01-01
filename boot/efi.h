@@ -132,6 +132,52 @@ struct efi_graphics {
     efi_graphics_mode *mode;
 };
 
+// --- mouse ---
+
+#define POINTER_GUID \
+    { 0x31878c87, 0x0b75, 0x11d5, { 0x9a, 0x4f, 0x00, 0x90, 0x27, 0x3f, 0xc1, 0x4d } }
+#define TABLET_GUID \
+    { 0x8d59d32b, 0xc655, 0x4ae9, { 0x9b, 0x15, 0xf2, 0x59, 0x04, 0x99, 0x2a, 0x43 } }
+
+typedef struct { int x, y, z; u8 left, right; } efi_motion;     // since the last time
+typedef struct efi_pointer efi_pointer;
+struct efi_pointer {
+    efi_status (*reset)(efi_pointer *, u8 thorough);
+    efi_status (*state)(efi_pointer *, efi_motion *);           // error if nothing happened
+    efi_event moved;
+    struct { u64 x, y, z; u8 left, right; } *per_mm;
+};
+
+// --- what sits on the bus ---
+
+#define PCI_GUID \
+    { 0x4cf5b200, 0x68b8, 0x4ca5, { 0x9e, 0xec, 0xb2, 0x3e, 0x3f, 0x50, 0x02, 0x9a } }
+
+enum { AS_8, AS_16, AS_32 };
+typedef struct efi_pci efi_pci;
+typedef efi_status (*efi_pci_bar)(efi_pci *, int width, u8 bar, u64 offset, u64 n, void *);
+typedef efi_status (*efi_pci_config)(efi_pci *, int width, u32 offset, u64 n, void *);
+struct efi_pci {
+    void *poll_memory, *poll_io;
+    efi_pci_bar read, write, read_io, write_io;
+    efi_pci_config read_config, write_config;
+    void *copy, *map, *unmap, *allocate, *free, *flush;
+    efi_status (*location)(efi_pci *, u64 *segment, u64 *bus, u64 *device, u64 *function);
+    efi_status (*attributes)(efi_pci *, int how, u64 which, u64 *);     // 2 enable; 0x200 memory, 0x400 DMA
+    void *get_bar, *set_bar;
+    u64 rom_size;
+    u8 *rom;
+};
+
+// --- the monitor ---
+
+#define EDID_GUID \
+    { 0xbd8c1056, 0x9f36, 0x44ec, { 0x92, 0xa8, 0xa6, 0x33, 0x7f, 0x81, 0x79, 0x86 } }
+#define EDID_FOUND_GUID \
+    { 0x1c0c34f6, 0xd380, 0x41fa, { 0xa0, 0x49, 0x8a, 0xd0, 0x6c, 0x1a, 0x66, 0xaa } }
+
+typedef struct { u32 size; u8 *data; } efi_edid;
+
 // --- services ---
 
 typedef struct {
@@ -169,7 +215,8 @@ typedef struct {
     void *next_count;
     efi_status (*stall)(u64 microseconds);
     efi_status (*set_watchdog)(u64 seconds, u64 code, u64 size, efi_char *why);
-    void *connect, *disconnect, *open_protocol, *close_protocol, *protocol_info, *protocols, *locate_handles;
+    void *connect, *disconnect, *open_protocol, *close_protocol, *protocol_info, *protocols;
+    efi_status (*locate_handles)(int how, const efi_guid *, void *, u64 *n, efi_handle **);    // 2 by protocol
     efi_status (*locate_protocol)(const efi_guid *, void *, void **out);
 } efi_boot_services;
 
@@ -196,7 +243,10 @@ AT(efi_boot_services, wait_for_event, 96);
 AT(efi_boot_services, handle_protocol, 152);
 AT(efi_boot_services, stall, 248);
 AT(efi_boot_services, set_watchdog, 256);
+AT(efi_boot_services, locate_handles, 312);
 AT(efi_boot_services, locate_protocol, 320);
+AT(efi_pci, location, 112);
+AT(efi_pci, rom, 152);
 AT(efi_runtime, reset, 104);
 AT(efi_text_out, set_attribute, 40);
 AT(efi_file, read, 32);

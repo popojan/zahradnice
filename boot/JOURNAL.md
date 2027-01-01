@@ -79,4 +79,14 @@ F12 on Cubes left both files on the stick, whole: 29 kB, a world of 48x128 after
 
 Two cells side by side are 16x16 pixels, a square, and yet look too wide: the firmware's 1024x768 is 4:3, and the monitor stretches it to 16:9, by a third. To be set in the monitor, if it can; otherwise cells of 8x21 would look right.
 
-**Next.** The editor.
+## 2027-01-01: slower, and looking around
+
+**Decided.** The editor waits: programs come from generators mostly. Mouse and sound first.
+
+**The stretching is the card's.** The monitor is sent 2560x1440, so its own aspect setting has nothing to correct. 640x480, 800x600 and 1024x768 are what a firmware offers when it drives the card through the BIOS of the card, by way of CSM. Were the card driven by a UEFI driver of its own, if it has one, there might be 2560x1440.
+
+CSM is not to be switched off to find out: Windows on that PC starts by it, and a card without such a driver would leave the setup itself without a picture.
+
+**`make -C boot probe`** asks instead: modes, the monitor's own data, whether the ROM of the card holds a driver for UEFI, the codecs of the sound chip, and ten seconds of mouse. The report goes to the stick. In QEMU the sound chip answered (`1af40022`), the first word with one. There is no mouse in QEMU's firmware.
+
+**Next.** The report of the Gigabyte.
