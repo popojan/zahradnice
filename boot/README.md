@@ -42,6 +42,7 @@ The first build downloads GNU Unifont (SIL Open Font License), of which some 460
 | `libcxx.cpp` | what libstdc++ keeps out of its headers |
 | `terminal.cpp` | the class `Terminal` of `src/` on the framebuffer |
 | `probe.cpp` | a report of screens, mouse, graphics and sound cards |
+| `framebuffer.cpp` | pixels straight to the card, gathered on the way |
 | `native.cpp` | wakes the driver for UEFI in the ROM of a graphics card that the firmware left asleep |
 | `tables.cpp`, `font.py` | run while building: prime numbers, widths of characters, glyphs |
 | `include/` | two headers in place of those of the system |

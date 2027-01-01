@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <ctime>
 #include <string>
+#include <vector>
 #include "../src/wide_io.h"
 
 static std::string report;
@@ -170,6 +171,41 @@ static void mouse() {
              heard[k], way[k], buttons[k] & 1 ? " left" : "", buttons[k] & 2 ? " right" : "");
 }
 
+// What the things done over and over take, in microseconds.
+template <typename F> static void time_of(const char *what, int times, F f) {
+    const u64 from = microseconds();
+    for (int i = 0; i < times; ++i) f();
+    const u64 all = microseconds() - from;
+    tell(" %s: %llu.%llu\n", what, all / static_cast<u64>(times), all * 10 / static_cast<u64>(times) % 10);
+}
+
+static void times() {
+    static const efi_guid graphics = GRAPHICS_GUID, pointer = POINTER_GUID;
+    efi_graphics *g = own_screen;
+    if (!g && EFI_ERROR(firmware->boot->locate_protocol(&graphics, nullptr, reinterpret_cast<void **>(&g)))) return;
+    const u32 w = g->mode->info->width, h = g->mode->info->height;
+    std::vector<u32> pixels(static_cast<size_t>(w) * 16, 0x202040);
+    tell("MICROSECONDS, on a screen of %ux%u\n", w, h);
+    use_screen(g);
+    for (const int way : {0, 1, 2}) {
+        const char *name[] = {"by the firmware", "directly", "directly, combined"};
+        const bool can = combine_writes(way == 2);
+        tell(" %s%s\n", name[way], way == 2 && !can ? " (NOT POSSIBLE)" : "");
+        time_of("  a screen", 3, [&] {
+            for (u32 y = 0; y + 16 <= h; y += 16) paint(pixels.data(), w, 0, y, w, 16, !way);
+        });
+        time_of("  a cell of 16x32", 300, [&] { paint(pixels.data(), 16, 64, h / 2, 16, 32, !way); });
+    }
+    efi_key key;
+    time_of("asking for a key", 500, [&] { firmware->in->read_key(firmware->in, &key); });
+    const Handles p = with(pointer);
+    for (u64 i = 0; i < p.n; ++i) {
+        efi_pointer *m = ask<efi_pointer>(p.at[i], pointer);
+        efi_motion way;
+        if (m) time_of("asking for the mouse", 200, [&] { m->state(m, &way); });
+    }
+}
+
 int probe() {
     report.clear();
     firmware->out->clear(firmware->out);
@@ -177,6 +213,7 @@ int probe() {
          [] { static std::string s; for (const efi_char *c = firmware->vendor; *c; ++c) s += static_cast<char>(*c); return s.c_str(); }());
     screens();
     cards();
+    times();
     mouse();
     char name[40];
     const time_t now = time(nullptr);

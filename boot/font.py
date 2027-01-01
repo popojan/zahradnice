@@ -29,6 +29,8 @@ def main():
             continue
         wanted.discard(code)
         data = bytes.fromhex(bitmap)
+        if code == 0x2800:      # drawn with faint dots, but programs take it for a blank
+            data = bytes(len(data))
         glyphs.append('{0x%x,%d,%d}' % (code, at, len(data) == 32))
         bits.append(','.join(map(str, data)))
         at += len(data)

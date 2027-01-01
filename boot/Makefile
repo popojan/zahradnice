@@ -23,7 +23,7 @@ LINK = ld.lld -m i386pep --subsystem=efi_application -e efi_main --gc-sections -
 BOOT = build/esp/EFI/BOOT/BOOTX64.EFI
 ENGINE = grammar picture display_headless status headless_runner
 RUNTIME = build/start.o build/libc.o build/libcxx.o
-SCREEN = build/probe.o build/native.o build/terminal.o
+SCREEN = build/framebuffer.o build/probe.o build/native.o build/terminal.o
 
 all: build/zahradnice.efi files
 	@mkdir -p $(dir $(BOOT))
@@ -71,7 +71,7 @@ files:
 
 # The report goes to the stick, then the menu starts.
 probe: all
-	printf 'probe\nnative\nprograms/index.cfg\n' > build/esp/boot.args
+	printf 'native\nprobe\nprograms/index.cfg\n' > build/esp/boot.args
 
 hello: build/hello.efi files
 	@mkdir -p $(dir $(BOOT))

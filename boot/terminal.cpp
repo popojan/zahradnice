@@ -46,6 +46,7 @@ void Terminal::close() {
 
 void Terminal::measure() {
     if (!graphics) { resize(24, 80); return; }
+    use_screen(graphics);
     const u32 width = graphics->mode->info->width, height = graphics->mode->info->height;
     while (width / (8 * (scale + 1)) >= 110 && height / (16 * (scale + 1)) >= 30) ++scale;
     resize(static_cast<int>(height / (16 * scale)), static_cast<int>(width / (8 * scale)));
@@ -59,6 +60,11 @@ static const Glyph *glyph_of(wchar_t ch) {
     const Glyph *end = GLYPHS + sizeof(GLYPHS) / sizeof(*GLYPHS);
     const Glyph *g = std::lower_bound(GLYPHS, end, ch, [](const Glyph &a, wchar_t c) { return a.code < static_cast<u32>(c); });
     return g != end && g->code == static_cast<u32>(ch) ? g : ch == 0xFFFD ? GLYPHS : glyph_of(0xFFFD);
+}
+
+static bool is_blank(wchar_t ch) {
+    const Glyph *g = glyph_of(ch);
+    return !g->wide && std::all_of(BITS + g->at, BITS + g->at + 16, [](u8 b) { return !b; });
 }
 
 static u32 colour(int c, bool bold, bool dim) {
@@ -114,27 +120,33 @@ void Terminal::show() {
     for (int r = 0; r < rows_; ++r) {
         lay_row(r, row);
         Cell *old = &have[static_cast<size_t>(r) * cols_];
-        int first = cols_, last = -1;
-        for (int c = 0; c < cols_; ++c) {
-            if (row[c] == old[c]) continue;
-            first = std::min(first, c && !row[c].ch ? c - 1 : c);
-            last = std::max(last, c + 1 < cols_ && !row[c + 1].ch ? c + 1 : c);
+        // What looks the same is the same: some programs write with several blanks.
+        for (int c = 0; c < cols_; ++c)
+            if (row[c].ch >= 0x80 && is_blank(row[c].ch)) row[c].ch = L' ';
+        // Only what has changed is sent, and what is between, if it is little: the way
+        // to a real card is long, and each trip costs, too.
+        auto differs = [&](int c) {
+            return row[c] != old[c] || (c && !row[c].ch && row[c - 1] != old[c - 1])
+                || (c + 1 < cols_ && !row[c + 1].ch && row[c + 1] != old[c + 1]);
+        };
+        for (int first = 0, last; first < cols_; first = last + 1) {
+            last = first;
+            if (!differs(first)) continue;
+            for (int c = first + 1; c < cols_ && c <= last + 4; ++c) if (differs(c)) last = c;
+            if (last + 1 < cols_ && !row[last + 1].ch) ++last;
+            for (int c = first; c <= last; ++c) {
+                const Cell &cell = row[c];
+                if (!cell.ch) continue;             // came with its left half
+                const Pair p = cell.slot > 0 && static_cast<size_t>(cell.slot) < pairs.size() ? pairs[cell.slot] : Pair{7, 0};
+                draw(strip.data() + static_cast<size_t>(c - first) * w, stride, cell.ch, c + 1 < cols_ && !row[c + 1].ch ? 2 : 1,
+                     colour(p.fore, cell.attrs & zg::ATTR_BOLD, cell.attrs & zg::ATTR_DIM), colour(p.back, false, false));
+            }
+            if (pointing && r == pointer_r && pointer_c >= first && pointer_c <= last)
+                draw_arrow(strip.data() + static_cast<size_t>(pointer_c - first) * w, stride);
+            paint(strip.data(), stride, left + static_cast<u32>(first) * w, top + static_cast<u32>(r) * 16 * scale,
+                  static_cast<u32>(last - first + 1) * w, 16 * scale);
         }
-        if (last < 0) continue;
         std::copy(row.begin(), row.end(), old);
-        for (int c = first; c <= last; ++c) {
-            const Cell &cell = row[c];
-            if (!cell.ch) continue;                 // came with its left half
-            const Pair p = cell.slot > 0 && static_cast<size_t>(cell.slot) < pairs.size() ? pairs[cell.slot] : Pair{7, 0};
-            u32 *const at = strip.data() + static_cast<size_t>(c - first) * w;
-            draw(at, stride, cell.ch,
-                 c + 1 < cols_ && !row[c + 1].ch ? 2 : 1,
-                 colour(p.fore, cell.attrs & zg::ATTR_BOLD, cell.attrs & zg::ATTR_DIM), colour(p.back, false, false));
-        }
-        if (pointing && r == pointer_r && pointer_c >= first && pointer_c <= last)
-            draw_arrow(strip.data() + static_cast<size_t>(pointer_c - first) * w, stride);
-        graphics->blt(graphics, strip.data(), BLT_TO_SCREEN, 0, 0, left + first * w, top + static_cast<u32>(r) * 16 * scale,
-                      static_cast<u64>(last - first + 1) * w, 16 * scale, static_cast<u64>(stride) * 4);
     }
 }
 

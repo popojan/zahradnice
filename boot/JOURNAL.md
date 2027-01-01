@@ -114,4 +114,15 @@ The mouse works, too. A gaming one is fast, a count being a pixel; its own switc
 
 **By itself.** The stick may go to other PCs, so now this happens only where the firmware offers no more than 1024x768, and `cards.txt` remembers each card: asked about once if good, never tried again if not. Elsewhere the mode the monitor prefers is set, and the card left to the firmware.
 
-**Next.** The wheel, an ordinary mouse, other PCs. Then sound.
+An ordinary mouse is just right.
+
+**The visible water.** In the demo Ring a wave of characters was to be seen, which Linux does not show. The water of `demos/circle` runs from one kind of blank to another, and Unifont draws one of them, the empty braille cell, with faint dots. It is blank now.
+
+**Slow in the full resolution.** The wave was slow as well, and so is Flowers, which had been fast at 1024x768. The engine is not to blame: a wave takes it 25 ms. Found on the way:
+
+- All between the first and the last change of a row was painted. Now only what has changed or lies in gaps of up to three cells, and blanks that look the same are not painted at all: for Ring 1 to 2 million pixels in 13 seconds instead of 79, for Flowers 38 instead of 318.
+- What remains is the way to the card. Its memory is uncached, as registers are; each store goes alone. Linux makes it write-combining, and here nobody did, for we are the system now. `framebuffer.cpp` does, in the page tables and the PAT register, and writes pixels itself. Whether that was it, is to be measured: `probe` times a screen and a cell in three ways, by the firmware, directly, and combined.
+
+`--stats` is no way to measure speed: it makes the engine scan.
+
+**Next.** The times on the Gigabyte. Then sound.

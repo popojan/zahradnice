@@ -68,7 +68,7 @@ static bool wake(efi_handle card, const u8 *from, u32 size, bool packed, efi_han
 }
 
 // What the monitor likes best; if it does not say, the largest in place of a small one.
-static void best_mode(efi_graphics *g) {
+static void best_mode(efi_graphics *g, bool larger) {
     static const efi_guid active = EDID_GUID;
     u32 width = 0, height = 0;
     efi_edid *e;
@@ -86,7 +86,7 @@ static void best_mode(efi_graphics *g) {
         u64 size;
         if (EFI_ERROR(g->query(g, i, &size, &info))) continue;
         all += " " + std::to_string(info->width) + "x" + std::to_string(info->height);
-        if (!width && g->mode->info->width > 1024) continue;
+        if (!width && !larger && g->mode->info->width > 1024) continue;
         const u64 worth = info->width == width && info->height == height ? ~0ull : static_cast<u64>(info->width) * info->height;
         if (worth > most) { most = worth; best = i; }
     }
@@ -125,7 +125,7 @@ bool native(bool always) {
             efi_graphics_info *info;
             u64 size;
             if (EFI_ERROR(now->query(now, i, &size, &info)) || info->width <= 1024) continue;
-            best_mode(now);                         // the firmware does well by itself
+            best_mode(now, false);                       // the firmware does well by itself
             return true;
         }
     efi_handle *cards;
@@ -156,7 +156,7 @@ bool native(bool always) {
             note("no screen came of it; starting anew");
             firmware->runtime->reset(RESET_COLD, 0, 0, nullptr);
         }
-        best_mode(g);
+        best_mode(g, always);
         own_screen = g;
 
         if (past == "good") { remember(card, past); return true; }
